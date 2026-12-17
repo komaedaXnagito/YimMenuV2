@@ -1,8 +1,10 @@
 #include "Items.hpp"
-#include "game/commands/PlayerCommand.hpp"
-#include "core/commands/Commands.hpp"
 #include "core/backend/FiberPool.hpp"
+#include "core/commands/Commands.hpp"
+#include "core/frontend/manager/Favorites.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/backend/Players.hpp"
+#include "game/commands/PlayerCommand.hpp"
 
 namespace YimMenu
 {
@@ -20,17 +22,29 @@ namespace YimMenu
 			return;
 		}
 
-		if (ImGui::Button(m_LabelOverride.has_value() ? m_LabelOverride.value().data() : m_Command->GetLabel().data()))
+		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
+		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
+
+		if (ImGui::Button(displayLabel.c_str()))
 		{
-			FiberPool::Push([this] {
+			auto command = m_Command;
+			FiberPool::Push([command] {
 				if (Players::GetSelected().IsValid())
-					m_Command->Call(Players::GetSelected());
+					command->Call(Players::GetSelected());
 			});
 		}
 
-		if (ImGui::IsItemHovered())
+		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
 		{
-			ImGui::SetTooltip("%s", m_Command->GetDescription().data());
+			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+		}
+
+		if (ImGui::BeginPopupContextItem())
+		{
+			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
+			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))
+				Favorites::Toggle(m_Command->GetName());
+			ImGui::EndPopup();
 		}
 	}
 }

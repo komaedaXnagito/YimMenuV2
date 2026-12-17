@@ -2,6 +2,7 @@
 #include "core/commands/ColorCommand.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/FloatCommand.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/styles/Themes.hpp"
 #include <regex>
 
@@ -136,6 +137,37 @@ namespace YimMenu
 		style.ChildRounding = g_RoundingValues["ChildRounding"];
 		style.PopupRounding = g_RoundingValues["PopupRounding"];
 		style.TabRounding = g_RoundingValues["TabRounding"];
+	}
+
+	static void SyncStyleToCommands()
+	{
+		const auto& style = ImGui::GetStyle();
+		for (int i = 0; i < ImGuiCol_COUNT && i < static_cast<int>(g_ColorCommands.size()); ++i)
+			g_ColorCommands[i]->SetState(style.Colors[i]);
+
+		g_RoundingValues["WindowRounding"] = style.WindowRounding;
+		g_RoundingValues["FrameRounding"] = style.FrameRounding;
+		g_RoundingValues["GrabRounding"] = style.GrabRounding;
+		g_RoundingValues["ScrollbarRounding"] = style.ScrollbarRounding;
+		g_RoundingValues["ChildRounding"] = style.ChildRounding;
+		g_RoundingValues["PopupRounding"] = style.PopupRounding;
+		g_RoundingValues["TabRounding"] = style.TabRounding;
+	}
+
+	void ApplyAndSaveThemePreset(ThemePreset preset)
+	{
+		InitializeColorCommands();
+		ApplyColorPresetToStyle(preset);
+		SyncStyleToCommands();
+		SaveSettings();
+	}
+
+	void ResetThemeToDefault()
+	{
+		InitializeColorCommands();
+		DefaultStyle();
+		SyncStyleToCommands();
+		SaveSettings();
 	}
 
 
@@ -311,36 +343,72 @@ namespace YimMenu
 		InitializeColorCommands();
 		auto imGuiCustomStyle = std::make_shared<Category>("Customize");
 		imGuiCustomStyle->AddItem(std::make_unique<ImGuiItem>([] {
-			ImGui::Text("ImGui Style Editor");
+			ImGui::Text("%s", TR("Theme Presets"));
+			ImGui::Spacing();
+
+			constexpr int presetCount = static_cast<int>(ThemePreset::Count);
+			const float maxRight = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+			const float spacingX = ImGui::GetStyle().ItemSpacing.x;
+			const float padX = ImGui::GetStyle().FramePadding.x * 2.0f;
+
+			for (int i = 0; i < presetCount; ++i)
+			{
+				const auto preset = static_cast<ThemePreset>(i);
+				const char* rawName = GetThemePresetName(preset);
+				const char* name = TR(rawName);
+				if (i > 0)
+				{
+					const float nextW = ImGui::CalcTextSize(name).x + padX;
+					if (ImGui::GetItemRectMax().x + spacingX + nextW < maxRight)
+						ImGui::SameLine();
+				}
+				auto btnLabel = Localization::TrWithId(rawName, rawName);
+				if (ImGui::Button(btnLabel.c_str()))
+					ApplyAndSaveThemePreset(preset);
+			}
+
+			{
+				const char* resetLabel = TR("Reset Defaults");
+				const float resetW = ImGui::CalcTextSize(resetLabel).x + padX;
+				if (ImGui::GetItemRectMax().x + spacingX + resetW < maxRight)
+					ImGui::SameLine();
+				auto resetBtn = Localization::TrWithId("Reset Defaults", "reset_defaults");
+				if (ImGui::Button(resetBtn.c_str()))
+					ResetThemeToDefault();
+			}
+
+			ImGui::Spacing();
 			ImGui::Separator();
+			ImGui::Spacing();
+
 			if (ImGui::BeginTabBar("StyleTabs"))
 			{
-				if (ImGui::BeginTabItem("Colors"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Colors", "Colors").c_str()))
 				{
 					DrawColorsTab();
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("Rounding"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Rounding", "Rounding").c_str()))
 				{
 					DrawRoundingTab();
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("Layout"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Layout", "Layout").c_str()))
 				{
 					DrawLayoutTab();
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("Border"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Border", "Border").c_str()))
 				{
 					DrawBorderTab();
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("Global"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Global", "Global").c_str()))
 				{
 					DrawGlobalTab();
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("Fonts"))
+				if (ImGui::BeginTabItem(Localization::TrWithId("Fonts", "Fonts").c_str()))
 				{
 					DrawFontTab();
 					ImGui::EndTabItem();

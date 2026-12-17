@@ -1,4 +1,5 @@
 #include "DrawHotkey.hpp"
+#include "core/frontend/manager/Localization.hpp"
 
 namespace YimMenu
 {
@@ -22,9 +23,9 @@ namespace YimMenu
 		if (link->m_Chain.empty())
 		{
 			if (active)
-				ImGui::Text("Press any button...");
+				ImGui::Text("%s", TR("Press any button..."));
 			else
-				ImGui::Text("No hotkey assigned");
+				ImGui::Text("%s", TR("No hotkey assigned"));
 		}
 		else
 		{
@@ -52,7 +53,7 @@ namespace YimMenu
 			ImGui::PopItemWidth();
 
 			ImGui::SameLine();
-			if (ImGui::Button("Clear"))
+			if (ImGui::Button(TR("Clear")))
 			{
 				link->m_Chain.clear();
 				g_HotkeySystem.MarkStateDirty();

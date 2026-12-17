@@ -9,7 +9,8 @@ namespace YimMenu::Features
 		{0, "Classic"},
 		{1, "Modern"},
 		{2, "Modern (Vertical)"},
-	    {3, "Modern (Modular)"},
+		{3, "Modern (Modular)"},
+		{4, "Modern (Sleek)"},
 	};
 
 	// Expose as global reference so other code can use it
@@ -18,7 +19,7 @@ namespace YimMenu::Features
 		"UI Style",
 		"Choose the UI style",
 		g_StyleOptions,
-		0};
+		4};
 }
 
 namespace YimMenu
@@ -44,12 +45,18 @@ namespace YimMenu
 		m_ActiveSubmenu = submenu;
 	}
 
-	void UIManager::DrawImpl()
+	UITheme UIManager::GetActiveTheme()
 	{
 		int selectedIndex = Features::_StyleSelector.GetState();
+		if (selectedIndex < 0 || selectedIndex > static_cast<int>(UITheme::Sleek))
+			return UITheme::Sleek;
+		return static_cast<UITheme>(selectedIndex);
+	}
 
+	void UIManager::DrawImpl()
+	{
 		// Render the selected theme based on the index, append when adding new themes
-		switch (static_cast<UITheme>(selectedIndex))
+		switch (GetActiveTheme())
 		{
 		case UITheme::Classic:
 			RenderClassicTheme();
@@ -63,8 +70,11 @@ namespace YimMenu
 		case UITheme::Modular:
 			RenderModularTheme();
 			break;
+		case UITheme::Sleek:
+			RenderSleekTheme();
+			break;
 		default:
-			RenderClassicTheme(); // Default theme
+			RenderSleekTheme(); // Default theme
 			break;
 		}
 	}

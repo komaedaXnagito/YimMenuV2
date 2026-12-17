@@ -35,11 +35,9 @@ namespace YimMenu
 				    return;
 
 			    ImGui::PushFont(Menu::Font::g_DefaultFont);
-			    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImU32(ImColor(15, 15, 15)));
 
 			    UIManager::Draw();
 
-			    ImGui::PopStyleColor();
 			    ImGui::PopFont();
 		    },
 		    -1);
@@ -60,6 +58,24 @@ namespace YimMenu
 		return &ranges[0];
 	}
 
+	static const ImWchar* GetGlyphRangesChineseExtra()
+	{
+		static const ImWchar ranges[] = {
+		    0x3000, 0x303F, // CJK Symbols and Punctuation
+		    0x4F3D, 0x4F3D, // 伽
+		    0x66DC, 0x66DC, // 曜
+		    0x6D4F, 0x6D4F, // 浏
+		    0x7EEF, 0x7EEF, // 绯
+		    0x7FE1, 0x7FE1, // 翡
+		    0x8393, 0x8393, // 莓
+		    0x98D9, 0x98D9, // 飙
+		    0x9ABC, 0x9ABC, // 骼
+		    0xFF00, 0xFFEF, // Halfwidth and Fullwidth Forms
+		    0,
+		};
+		return &ranges[0];
+	}
+
 	static ImFont* CreateFontWithCyrillicSupport(ImGuiIO& io, float size)
 	{
 		ImFontConfig FontCfg{};
@@ -72,7 +88,9 @@ namespace YimMenu
 		FontCfg.MergeMode = true;
 		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "arial.ttf").string().c_str(), size, &FontCfg, GetGlyphRangesCyrillicOnly());
 		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "meiryo.ttc").string().c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesJapanese());
-		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "msyh.ttc").string().c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+		const auto msyhPath = (std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "msyh.ttc").string();
+		io.Fonts->AddFontFromFileTTF(msyhPath.c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+		io.Fonts->AddFontFromFileTTF(msyhPath.c_str(), size, &FontCfg, GetGlyphRangesChineseExtra());
 		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "malgun.ttf").string().c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesKorean());
 
 		io.Fonts->Build();

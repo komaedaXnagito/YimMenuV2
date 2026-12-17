@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/Localization.hpp"
 
 namespace YimMenu
 {
@@ -9,7 +10,8 @@ namespace YimMenu
 
 	void CollapsingHeaderItem::Draw()
 	{
-		if (ImGui::CollapsingHeader(m_Name.c_str()))
+		auto headerLabel = Localization::TrWithId(m_Name, m_Name);
+		if (ImGui::CollapsingHeader(headerLabel.c_str()))
 		{
 			for (auto& item : m_Items)
 			{

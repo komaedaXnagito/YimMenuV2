@@ -2,6 +2,8 @@
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/IntCommand.hpp"
+#include "core/frontend/manager/Favorites.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/widgets/toggle/imgui_toggle.hpp"
 
 namespace YimMenu
@@ -22,10 +24,12 @@ namespace YimMenu
 		}
 
 		int value = m_Command->GetState();
-		auto label = m_LabelOverride.has_value() ? m_LabelOverride.value().c_str() : m_Command->GetLabel().c_str();
+		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
+		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
+		const char* label = displayLabel.c_str();
 		if (!m_Command->GetMinimum().has_value() || !m_Command->GetMaximum().has_value() || !m_useSlider)
 		{
-			ImGui::SetNextItemWidth(150);
+			ImGui::SetNextItemWidth(160);
 			if (ImGui::InputInt(label, &value))
 			{
 				m_Command->SetState(value);
@@ -33,11 +37,24 @@ namespace YimMenu
 		}
 		else
 		{
-			ImGui::SetNextItemWidth(150);
+			ImGui::SetNextItemWidth(160);
 			if (ImGui::SliderInt(label, &value, m_Command->GetMinimum().value(), m_Command->GetMaximum().value()))
 			{
 				m_Command->SetState(value);
 			}
+		}
+
+		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
+		{
+			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+		}
+
+		if (ImGui::BeginPopupContextItem())
+		{
+			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
+			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))
+				Favorites::Toggle(m_Command->GetName());
+			ImGui::EndPopup();
 		}
 	}
 }

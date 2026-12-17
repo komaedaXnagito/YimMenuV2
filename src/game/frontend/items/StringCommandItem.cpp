@@ -1,6 +1,8 @@
 #include "Items.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/StringCommand.hpp"
+#include "core/frontend/manager/Favorites.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "imgui.h"
 
 namespace YimMenu
@@ -22,12 +24,27 @@ namespace YimMenu
 		std::string current_value = m_Command->GetString();
 		char buffer[256];
 		memset(buffer, 0, sizeof(buffer));
-		memcpy(buffer, current_value.c_str(), current_value.size());
+		memcpy(buffer, current_value.c_str(), std::min(current_value.size(), sizeof(buffer) - 1));
 
-		ImGui::SetNextItemWidth(300.0f);
-		if (ImGui::InputText(m_LabelOverride.value_or(m_Command->GetLabel()).c_str(), buffer, sizeof(buffer)))
+		ImGui::SetNextItemWidth(260.0f);
+		const std::string rawLabel = m_LabelOverride.value_or(m_Command->GetLabel());
+		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
+		if (ImGui::InputText(displayLabel.c_str(), buffer, sizeof(buffer)))
 		{
 			m_Command->SetStringValue(buffer);
+		}
+
+		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
+		{
+			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+		}
+
+		if (ImGui::BeginPopupContextItem())
+		{
+			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
+			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))
+				Favorites::Toggle(m_Command->GetName());
+			ImGui::EndPopup();
 		}
 	}
 }

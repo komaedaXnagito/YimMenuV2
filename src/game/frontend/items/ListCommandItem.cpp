@@ -2,6 +2,8 @@
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/ListCommand.hpp"
+#include "core/frontend/manager/Favorites.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/widgets/toggle/imgui_toggle.hpp"
 
 namespace YimMenu
@@ -34,7 +36,7 @@ namespace YimMenu
 					m_SelectedItem = item.second;
 				}
 
-				int length = strlen(item.second);
+				int length = static_cast<int>(strlen(item.second));
 				if (length > largest_string_len)
 				{
 					largest_string = item.second;
@@ -46,11 +48,25 @@ namespace YimMenu
 				m_SelectedItem = "";
 
 			auto size = ImGui::CalcTextSize(largest_string);
-			m_ItemWidth = size.x + 40.0f;
+			m_ItemWidth = static_cast<int>(size.x + 44.0f);
+		}
+		else
+		{
+			// Keep preview synced if state changed elsewhere (e.g. from global search or settings load)
+			for (auto& item : list)
+			{
+				if (item.first == current_val)
+				{
+					m_SelectedItem = item.second;
+					break;
+				}
+			}
 		}
 
-		ImGui::SetNextItemWidth(m_ItemWidth.value());
-		if (ImGui::BeginCombo(m_LabelOverride.value_or(m_Command->GetLabel()).c_str(), m_SelectedItem.value().c_str()))
+		ImGui::SetNextItemWidth(static_cast<float>(m_ItemWidth.value()));
+		const std::string rawLabel = m_LabelOverride.value_or(m_Command->GetLabel());
+		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
+		if (ImGui::BeginCombo(displayLabel.c_str(), m_SelectedItem.value().c_str()))
 		{
 			for (auto& el : list)
 			{
@@ -58,15 +74,29 @@ namespace YimMenu
 				{
 					current_val = el.first;
 					m_Command->SetState(el.first);
+					m_SelectedItem = el.second;
 				}
 
 				if (el.first == current_val)
 				{
-					m_SelectedItem = el.second; // just in case
+					m_SelectedItem = el.second;
 					ImGui::SetItemDefaultFocus();
 				}
 			}
 			ImGui::EndCombo();
+		}
+
+		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
+		{
+			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+		}
+
+		if (ImGui::BeginPopupContextItem())
+		{
+			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
+			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))
+				Favorites::Toggle(m_Command->GetName());
+			ImGui::EndPopup();
 		}
 	}
 }

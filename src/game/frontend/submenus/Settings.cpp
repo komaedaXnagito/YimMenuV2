@@ -3,24 +3,44 @@
 #include "core/commands/Commands.hpp"
 #include "core/commands/HotkeySystem.hpp"
 #include "core/commands/LoopedCommand.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/backend/Self.hpp"
 #include "game/frontend/items/Items.hpp"
 #include "game/frontend/items/DrawHotkey.hpp"
 #include "game/frontend/submenus/Settings/LuaScripts.hpp"
 #include "game/frontend/submenus/Settings/GUISettings.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 namespace YimMenu::Submenus
 {
 	// TODO: refactor this
 	static void Hotkeys()
 	{
-		ImGui::BulletText("Hold the button with the command name and enter a keystroke to change its hotkey");
-		ImGui::BulletText("If a command has an existing hotkey, clicking the button will remove it");
+		ImGui::BulletText("%s", TR("Hold the button with the command name and enter a keystroke to change its hotkey"));
+		ImGui::BulletText("%s", TR("If a command has an existing hotkey, clicking a bound key or Clear will remove it"));
+
+		ImGui::Spacing();
+
+		static char hotkeyFilter[64]{};
+		static bool boundOnly = false;
+		ImGui::SetNextItemWidth(260.0f);
+		ImGui::InputTextWithHint("##hotkey_filter", TR("Filter commands..."), hotkeyFilter, sizeof(hotkeyFilter));
+		ImGui::SameLine();
+		ImGui::Checkbox(TR("Bound only"), &boundOnly);
+		if (hotkeyFilter[0] != '\0')
+		{
+			ImGui::SameLine();
+			auto clearBtn = Localization::TrWithId("Clear", "hkfilter");
+			if (ImGui::Button(clearBtn.c_str()))
+				hotkeyFilter[0] = '\0';
+		}
 
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
-		
+
 		// this assumes we can't add new commands in runtime, but a lot of other subsystems assume that too
 		static std::map<std::string, CommandLink*> sortedCommands;
 		static bool commandsSorted = []() {
@@ -32,13 +52,41 @@ namespace YimMenu::Submenus
 			return true;
 		}();
 
+		std::string lowerFilter = hotkeyFilter;
+		std::transform(lowerFilter.begin(), lowerFilter.end(), lowerFilter.begin(), [](unsigned char c) {
+			return static_cast<char>(std::tolower(c));
+		});
+
 		HotkeySystem::SetBeingModifed(false);
 
+		int shown = 0;
 		for (auto& [name, link] : sortedCommands)
 		{
 			if (name.empty())
 				continue;
-			DrawHotkey(link, name);
+			if (boundOnly && link->m_Chain.empty())
+				continue;
+			const char* displayName = TR(name);
+			if (!lowerFilter.empty())
+			{
+				std::string lowerEn = name;
+				std::transform(lowerEn.begin(), lowerEn.end(), lowerEn.begin(), [](unsigned char c) {
+					return static_cast<char>(std::tolower(c));
+				});
+				std::string lowerTr = displayName;
+				std::transform(lowerTr.begin(), lowerTr.end(), lowerTr.begin(), [](unsigned char c) {
+					return static_cast<char>(std::tolower(c));
+				});
+				if (lowerEn.find(lowerFilter) == std::string::npos && lowerTr.find(lowerFilter) == std::string::npos)
+					continue;
+			}
+			DrawHotkey(link, displayName);
+			++shown;
+		}
+
+		if (shown == 0)
+		{
+			ImGui::TextDisabled("%s", boundOnly ? TR("No bound hotkeys match the current filter.") : TR("No commands match the current filter."));
 		}
 	};
 
@@ -59,8 +107,9 @@ namespace YimMenu::Submenus
 
 		hotkeys->AddItem(std::make_shared<ImGuiItem>(Hotkeys));
 
-		// Players
+		// UI Style & Language
 		uiStyle->AddItem(std::make_shared<ListCommandItem>("styleselector"_J));
+		uiStyle->AddItem(std::make_shared<ListCommandItem>("language"_J));
 
 		playerEsp->AddItem(std::make_shared<BoolCommandItem>("espdrawplayers"_J));
 		playerEsp->AddItem(std::make_shared<ConditionalItem>("espdrawplayers"_J, std::make_shared<BoolCommandItem>("espdrawdeadplayers"_J)));

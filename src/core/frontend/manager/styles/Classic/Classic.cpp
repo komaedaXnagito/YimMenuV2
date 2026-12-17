@@ -1,5 +1,6 @@
 #include "game/pointers/Pointers.hpp"
 #include "game/frontend/Menu.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/UIManager.hpp"
 #include "game/frontend/submenus/Settings/GUISettings.hpp"
 
@@ -28,7 +29,8 @@ namespace YimMenu
 
 				for (auto& submenu : submenus)
 				{
-					if (ImGui::Selectable(submenu->m_Name.data(), (submenu == activeSubmenu)))
+					auto subLabel = Localization::TrWithId(submenu->m_Name, submenu->m_Name);
+					if (ImGui::Selectable(subLabel.c_str(), (submenu == activeSubmenu)))
 					{
 						YimMenu::UIManager::SetActiveSubmenu(submenu);
 						YimMenu::UIManager::SetShowContentWindow(true);

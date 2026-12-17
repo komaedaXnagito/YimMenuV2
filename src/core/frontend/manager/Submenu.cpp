@@ -1,4 +1,5 @@
 #include "Submenu.hpp"
+#include "Localization.hpp"
 
 namespace YimMenu
 {
@@ -37,7 +38,8 @@ namespace YimMenu
 				if (!active)
 					ImGui::PushStyleColor(ImGuiCol_Button, color);
 
-				if (ImGui::Button(category->m_Name.data(), ImVec2(category->GetLength(), 35)))
+				auto catLabel = Localization::TrWithId(category->m_Name, category->m_Name);
+				if (ImGui::Button(catLabel.c_str(), ImVec2(static_cast<float>(category->GetLength()), 35)))
 				{
 					SetActiveCategory(category);
 				}

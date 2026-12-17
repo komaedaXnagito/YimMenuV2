@@ -12,6 +12,7 @@ namespace YimMenu
 		Modern,
 		ModernV,
 		Modular,
+		Sleek,
 	};
 
 	class UIManager
@@ -70,6 +71,12 @@ namespace YimMenu
 		static ImFont* GetOptionsFont()
 		{
 			return GetInstance().m_OptionsFont;
+		}
+
+		static UITheme GetActiveTheme();
+		static bool IsSleekTheme()
+		{
+			return GetActiveTheme() == UITheme::Sleek;
 		}
 
 	private:
