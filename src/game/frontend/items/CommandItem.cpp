@@ -11,6 +11,22 @@
 
 namespace YimMenu
 {
+	void DrawCommandTooltip(Command& command, bool showShortcuts)
+	{
+		const auto& description = command.GetDescription();
+		if ((description.empty() && !showShortcuts) || !ImGui::BeginTooltip())
+			return;
+
+		const float width = std::min(ImGui::GetFontSize() * 26.0f, ImGui::GetIO().DisplaySize.x * 0.65f);
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+		if (!description.empty())
+			ImGui::TextUnformatted(TR(description));
+		if (showShortcuts)
+			ImGui::TextDisabled("%s", TR("Right-click for Favorites / Hotkey"));
+		ImGui::PopTextWrapPos();
+		ImGui::EndTooltip();
+	}
+
 	CommandItem::CommandItem(joaat_t id, std::optional<std::string> label_override) :
 	    m_Command(Commands::GetCommand<Command>(id)),
 	    m_LabelOverride(label_override)
@@ -42,14 +58,7 @@ namespace YimMenu
 
 		if (ImGui::IsItemHovered())
 		{
-			const auto& desc = m_Command->GetDescription();
-			ImGui::BeginTooltip();
-			if (!desc.empty())
-				ImGui::TextUnformatted(TR(desc));
-			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-			ImGui::TextUnformatted(TR("Right-click for Favorites / Hotkey"));
-			ImGui::PopStyleColor();
-			ImGui::EndTooltip();
+			DrawCommandTooltip(*m_Command, true);
 
 			if (GetAsyncKeyState(VK_CAPITAL) & 0x8000)
 				openHotkeyPopup = true;

@@ -29,7 +29,7 @@ namespace YimMenu
 		const char* label = displayLabel.c_str();
 		if (!m_Command->GetMinimum().has_value() || !m_Command->GetMaximum().has_value() || !m_useSlider)
 		{
-			ImGui::SetNextItemWidth(160);
+			ImGui::SetNextItemWidth(std::max(160.0f, ImGui::GetFontSize() * 8.0f));
 			if (ImGui::InputFloat(label, &value))
 			{
 				m_Command->SetState(value);
@@ -37,7 +37,7 @@ namespace YimMenu
 		}
 		else
 		{
-			ImGui::SetNextItemWidth(160);
+			ImGui::SetNextItemWidth(std::max(160.0f, ImGui::GetFontSize() * 8.0f));
 			if (ImGui::SliderFloat(label, &value, m_Command->GetMinimum().value(), m_Command->GetMaximum().value()))
 			{
 				m_Command->SetState(value);
@@ -46,7 +46,7 @@ namespace YimMenu
 
 		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
 		{
-			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+			DrawCommandTooltip(*m_Command);
 		}
 
 		if (ImGui::BeginPopupContextItem())

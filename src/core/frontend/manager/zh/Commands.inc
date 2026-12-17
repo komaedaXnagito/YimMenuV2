@@ -81,9 +81,9 @@
 {"Sets the bounty as anonymous", "匿名发布悬赏"},
 {"Sets the specified bounty to the player", "按指定金额悬赏所选玩家"},
 
-{"Locks on to enemies and other players", "自动锁定敌人和其他玩家"},
-{"Targets the head when locking on to enemies and other players", "锁定敌人和其他玩家时瞄准头部"},
-{"Allows aimbot to lock on to enemies and other players in vehicles", "允许锁定载具内的敌人和其他玩家"},
+{"Story Mode aim assist pauses while driving so you can move the camera freely.", "故事模式下，驾驶时暂停自动瞄准，保留手动镜头控制。下车或坐稳乘客位后恢复。"},
+{"Aim at the head while aim assist is active.", "自动瞄准生效时瞄准头部。"},
+{"This setting concerns the target's vehicle. Driving always uses the game's own aiming controls.", "此选项只决定能否锁定坐在载具里的目标。自己开车时使用游戏原生瞄准。"},
 {"Disables the player's janky movement during combat.", "取消角色在战斗时的特殊移动姿态。"},
 {"Modifying Weapon Explosion RadiusScale", "设置武器爆炸半径倍率"},
 {"Modifying Weapon Explosion Radius", "调整武器爆炸半径"},

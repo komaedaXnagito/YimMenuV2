@@ -1,9 +1,8 @@
+#include "StoryWeapon.hpp"
 #include "core/commands/LoopedCommand.hpp"
-#include "game/backend/Self.hpp"
-#include "game/gta/Natives.hpp"
-#include "types/pad/ControllerInputs.hpp"
 
 #include <cmath>
+#include <cstdint>
 
 namespace YimMenu::Features
 {
@@ -11,55 +10,69 @@ namespace YimMenu::Features
 	{
 		using LoopedCommand::LoopedCommand;
 
-		float m_AnchorPitch = 0.0f;
-		bool m_HasAnchor = false;
+		std::optional<StoryWeapon> m_Current;
+		std::optional<std::uint32_t> m_LastShot;
+		float m_AnchorPitch{};
+		bool m_FirstPerson{};
 
 		void OnTick() override
 		{
-			auto ped = Self::GetPed();
-			if (!ped || ped.IsDead())
+			const auto current = StoryWeapon::Current();
+			const bool firstPerson = current && CAMERA::IS_FIRST_PERSON_AIM_CAM_ACTIVE();
+			if (!current || (!firstPerson && !CAMERA::IS_AIM_CAM_ACTIVE()))
 			{
-				m_HasAnchor = false;
+				Reset();
 				return;
 			}
 
-			const int handle = ped.GetHandle();
-
-			// Eliminate weapon camera shake and body recoil IK kick
-			CAMERA::STOP_GAMEPLAY_CAM_SHAKING(TRUE);
-			CAMERA::SET_GAMEPLAY_CAM_SHAKE_AMPLITUDE(0.0f);
-			PED::SET_PED_CAN_BODY_RECOIL_IK(handle, FALSE);
-
-			// Counteract upward camera pitch climb while spraying without blocking deliberate vertical aim
-			const float lookUD = PAD::GET_DISABLED_CONTROL_NORMAL(0, static_cast<int>(ControllerInputs::INPUT_LOOK_UD));
-			const bool isShooting = PED::IS_PED_SHOOTING(handle) != FALSE;
-
-			if (!isShooting)
+			const float pitch = CAMERA::GET_GAMEPLAY_CAM_RELATIVE_PITCH();
+			if (current != m_Current || firstPerson != m_FirstPerson)
 			{
-				m_AnchorPitch = CAMERA::GET_GAMEPLAY_CAM_RELATIVE_PITCH();
-				m_HasAnchor = true;
+				m_Current = current;
+				m_FirstPerson = firstPerson;
+				m_AnchorPitch = pitch;
+				m_LastShot.reset();
 			}
-			else if (m_HasAnchor)
+
+			const auto now = static_cast<std::uint32_t>(MISC::GET_GAME_TIMER());
+			if (PED::IS_PED_SHOOTING(current->ped))
 			{
-				if (std::fabs(lookUD) <= 0.002f)
-				{
-					CAMERA::SET_GAMEPLAY_CAM_RELATIVE_PITCH(m_AnchorPitch, 1.0f);
-				}
-				else
-				{
-					m_AnchorPitch = CAMERA::GET_GAMEPLAY_CAM_RELATIVE_PITCH();
-				}
+				m_LastShot = now;
+				if (CAMERA::IS_GAMEPLAY_CAM_SHAKING())
+					CAMERA::STOP_GAMEPLAY_CAM_SHAKING(TRUE);
 			}
+
+			// IS_PED_SHOOTING pulses on individual rounds, not throughout a burst.
+			// Keep the pre-shot pitch between rounds and briefly after releasing fire.
+			const bool held = PAD::IS_CONTROL_PRESSED(0, static_cast<int>(ControllerInputs::INPUT_ATTACK));
+			const float look = PAD::GET_DISABLED_CONTROL_NORMAL(0, static_cast<int>(ControllerInputs::INPUT_LOOK_UD));
+			if (!m_LastShot || now - *m_LastShot > (held ? 250u : 90u))
+			{
+				m_LastShot.reset();
+				m_AnchorPitch = pitch;
+			}
+			else if (std::fabs(look) > 0.002f || std::fabs(pitch - m_AnchorPitch) > 12.0f)
+			{
+				// Follow intentional aim changes and camera cuts immediately.
+				m_AnchorPitch = pitch;
+			}
+			else if (pitch > m_AnchorPitch + 0.001f)
+			{
+				CAMERA::SET_GAMEPLAY_CAM_RELATIVE_PITCH(m_AnchorPitch, 1.0f);
+			}
+		}
+
+		void Reset()
+		{
+			m_Current.reset();
+			m_LastShot.reset();
 		}
 
 		void OnDisable() override
 		{
-			m_HasAnchor = false;
-			if (auto ped = Self::GetPed())
-				PED::SET_PED_CAN_BODY_RECOIL_IK(ped.GetHandle(), TRUE);
-			CAMERA::SET_GAMEPLAY_CAM_SHAKE_AMPLITUDE(1.0f);
+			Reset();
 		}
 	};
 
-	static NoRecoil _NoRecoil{"norecoil", "No Recoil", "Eliminates weapon camera shake, body recoil, and upward muzzle climb"};
+	static NoRecoil _NoRecoil{"norecoil", "No Recoil", "Stabilize aimed bursts on foot in Story Mode while keeping vertical aim control."};
 }

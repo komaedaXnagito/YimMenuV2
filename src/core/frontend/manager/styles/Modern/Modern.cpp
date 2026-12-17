@@ -1,5 +1,5 @@
 #include "core/frontend/manager/Localization.hpp"
-#include "game/pointers/Pointers.hpp"
+#include <algorithm>
 #include "game/frontend/Menu.hpp"
 #include "core/frontend/manager/UIManager.hpp"
 #include "game/frontend/submenus/Settings/GUISettings.hpp"
@@ -13,29 +13,48 @@ namespace YimMenu
 		ImGuiIO& io = ImGui::GetIO();
 		ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
-		float bubbleSpacing = 75.0f;
-		float bubbleSize = 55.0f;
-		float bgSize = 70.0f;
-		float rounding = 8.0f;
+		const auto& submenus = UIManager::GetSubmenus();
+		if (submenus.empty() || io.DisplaySize.x <= 24.0f || io.DisplaySize.y <= 24.0f)
+			return;
+
+		// Give longer translations more space. Shrink the row only if it exceeds the viewport.
+		const float scale = std::max(1.0f, ImGui::GetFontSize() / Menu::Font::g_DefaultFontSize);
+		const float iconBox = std::min(55.0f * scale, io.DisplaySize.y * 0.1f);
+		const auto cellWidth = [iconBox](const char* label) {
+			return std::max(iconBox, ImGui::CalcTextSize(label).x) + 20.0f;
+		};
+		float rowWidth = 0.0f;
+		for (const auto& submenu : submenus)
+			rowWidth += cellWidth(TR(submenu->m_Name));
+		const float fit = std::min(1.0f, (io.DisplaySize.x - 24.0f) / rowWidth);
+		rowWidth *= fit;
+		const float bubbleSize = iconBox * fit;
+		const float labelHeight = ImGui::GetFontSize() * fit;
+		if (bubbleSize < 2.0f || labelHeight < 1.0f)
+			return;
+		const float rounding = 8.0f;
 
 		static ImVec2 basePosOffset = ImVec2(0, 0);
 		static bool dragging = false;
 		static ImVec2 dragStart = ImVec2(0, 0);
 
-		ImVec2 defaultBasePos((*YimMenu::Pointers.ScreenResX / 2.0f) - (bubbleSpacing * YimMenu::UIManager::GetSubmenus().size() / 2.0f), 80.0f);
+		ImVec2 defaultBasePos((io.DisplaySize.x - rowWidth) * 0.5f, std::min(80.0f, io.DisplaySize.y * 0.06f));
 		ImVec2 basePos = defaultBasePos + basePosOffset;
 
 		ImGui::SetNextWindowPos(ImVec2(0, 0));
 		ImGui::SetNextWindowSize(io.DisplaySize);
 		ImGui::Begin("##BubbleInputWindow", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
 
-		const auto& submenus = YimMenu::UIManager::GetSubmenus();
 		auto activeSubmenu = YimMenu::UIManager::GetActiveSubmenu();
 
+		float nextX = basePos.x;
 		for (size_t i = 0; i < submenus.size(); ++i)
 		{
 			auto& submenu = submenus[i];
-			ImVec2 bubblePos(basePos.x + i * bubbleSpacing, basePos.y + 2);
+			const char* label = TR(submenu->m_Name);
+			const float width = cellWidth(label) * fit;
+			ImVec2 bubblePos(nextX + (width - bubbleSize) * 0.5f, basePos.y + 2);
+			nextX += width;
 			ImVec2 center(bubblePos.x + bubbleSize / 2.0f, bubblePos.y + bubbleSize / 2.0f);
 
 			ImGui::SetCursorScreenPos(bubblePos);
@@ -70,27 +89,27 @@ namespace YimMenu
 			drawList->AddRect(bubblePos, bubblePos + ImVec2(bubbleSize, bubbleSize), borderColor, rounding);
 
 			// Icon (text color only)
-			ImGui::PushFont(YimMenu::Menu::Font::g_AwesomeFont);
+			ImGui::PushFont(Menu::Font::g_AwesomeFont, bubbleSize * 0.55f);
 			ImVec2 iconSize = ImGui::CalcTextSize(submenu->m_Icon.c_str());
 			ImVec2 iconPos(center.x - iconSize.x / 2, center.y - iconSize.y / 2);
 			drawList->AddText(YimMenu::Menu::Font::g_AwesomeFont, 0.0f, iconPos, iconColor, submenu->m_Icon.c_str());
 			ImGui::PopFont();
 
 			// Label
-			ImVec2 labelSize = ImGui::CalcTextSize(TR(submenu->m_Name));
+			ImVec2 labelSize = ImGui::GetFont()->CalcTextSizeA(labelHeight, FLT_MAX, 0.0f, label);
 			ImVec2 labelPos(center.x - labelSize.x / 2, bubblePos.y + bubbleSize + 15.0f);
-			ImVec2 bgMin = labelPos - ImVec2(6, 2);
-			ImVec2 bgMax = labelPos + labelSize + ImVec2(6, 2);
+			ImVec2 bgMin = labelPos - ImVec2(6 * fit, 2);
+			ImVec2 bgMax = labelPos + labelSize + ImVec2(6 * fit, 2);
 			drawList->AddRectFilled(bgMin, bgMax, ImGui::GetColorU32(ImGuiCol_ChildBg));
 			drawList->AddRect(bgMin, bgMax, borderColor, 4.0f);
-			drawList->AddText(labelPos, iconColor, TR(submenu->m_Name));
+			drawList->AddText(ImGui::GetFont(), labelHeight, labelPos, iconColor, label);
 
 			ImGui::PopID();
 		}
 
 		// Drag zone
 		ImVec2 dragZoneMin = ImVec2(basePos.x, basePos.y - 20);
-		ImVec2 dragZoneMax = ImVec2(basePos.x + bubbleSpacing * submenus.size(), basePos.y + bubbleSize);
+		ImVec2 dragZoneMax = ImVec2(basePos.x + rowWidth, basePos.y + bubbleSize);
 		ImGui::SetCursorScreenPos(dragZoneMin);
 		ImGui::InvisibleButton("##BubbleDragZone", dragZoneMax - dragZoneMin);
 
@@ -118,11 +137,13 @@ namespace YimMenu
 		// Content window
 		if (YimMenu::UIManager::ShowingContentWindow() && activeSubmenu)
 		{
-			float windowWidth = *YimMenu::Pointers.ScreenResX / 2.5f;
-			float centerX = (*YimMenu::Pointers.ScreenResX - windowWidth) / 2.0f;
-			float centerY = *YimMenu::Pointers.ScreenResY / 5.0f;
-			ImVec2 windowSize(windowWidth, *YimMenu::Pointers.ScreenResY / 2.5f);
+			const float windowWidth = std::min(io.DisplaySize.x * 0.9f, std::max(io.DisplaySize.x * 0.4f, 600.0f * scale));
+			const float centerX = (io.DisplaySize.x - windowWidth) * 0.5f;
+			const float centerY = std::max(io.DisplaySize.y * 0.2f, defaultBasePos.y + bubbleSize + labelHeight + 32.0f);
+			const ImVec2 windowSize(windowWidth, std::max(1.0f, std::min(std::max(io.DisplaySize.y * 0.4f, 350.0f * scale), io.DisplaySize.y * 0.96f - centerY)));
 
+			const ImVec2 maxSize(io.DisplaySize.x * 0.94f, io.DisplaySize.y * 0.94f);
+			ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(500.0f * scale, maxSize.x), std::min(280.0f * scale, maxSize.y)), maxSize);
 			ImGui::SetNextWindowSize(windowSize, ImGuiCond_FirstUseEver);
 			ImGui::SetNextWindowPos(ImVec2(centerX, centerY), ImGuiCond_FirstUseEver);
 
@@ -130,11 +151,13 @@ namespace YimMenu
 
 			if (ImGui::Begin("##Categories&Content", nullptr, flags))
 			{
-				if (ImGui::BeginChild("##categorySelectors", ImVec2(0, 60), true))
+				KeepMenuWindowVisible();
+				ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, ImGui::GetContentRegionAvail().y * 0.4f));
+				if (ImGui::BeginChild("##categorySelectors", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
 					activeSubmenu->DrawCategorySelectors();
 				ImGui::EndChild();
 
-				if (ImGui::BeginChild("##options", ImVec2(0, 0), true))
+				if (ImGui::BeginChild("##options", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
 				{
 					ImFont* optionsFont = YimMenu::UIManager::GetOptionsFont();
 					if (optionsFont)

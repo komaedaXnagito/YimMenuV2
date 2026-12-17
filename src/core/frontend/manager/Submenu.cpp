@@ -25,11 +25,19 @@ namespace YimMenu
 
 	void Submenu::DrawCategorySelectors()
 	{
+		const auto& style = ImGui::GetStyle();
+		const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+		const float height = std::max(35.0f, ImGui::GetFrameHeight());
+		bool first = true;
 		for (auto& category : m_Categories)
 		{
 			if (category)
 			{
-				auto& style = ImGui::GetStyle();
+				const float width = static_cast<float>(category->GetLength());
+				if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
+					ImGui::SameLine();
+				first = false;
+
 				auto color = style.Colors[ImGuiCol_Button];
 				color.w -= 0.5;
 
@@ -39,16 +47,13 @@ namespace YimMenu
 					ImGui::PushStyleColor(ImGuiCol_Button, color);
 
 				auto catLabel = Localization::TrWithId(category->m_Name, category->m_Name);
-				if (ImGui::Button(catLabel.c_str(), ImVec2(static_cast<float>(category->GetLength()), 35)))
+				if (ImGui::Button(catLabel.c_str(), ImVec2(width, height)))
 				{
 					SetActiveCategory(category);
 				}
 
 				if (!active)
 					ImGui::PopStyleColor();
-
-				if (m_Categories.back() != category)
-					ImGui::SameLine();
 			}
 		}
 	}

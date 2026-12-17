@@ -16,6 +16,8 @@ namespace YimMenu
 	class StringCommand;
 	class CommandLink;
 
+	void DrawCommandTooltip(Command& command, bool showShortcuts = false);
+
 	class Button : public UIItem
 	{
 	public:

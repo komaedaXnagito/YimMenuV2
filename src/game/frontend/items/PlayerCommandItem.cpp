@@ -36,7 +36,7 @@ namespace YimMenu
 
 		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
 		{
-			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+			DrawCommandTooltip(*m_Command);
 		}
 
 		if (ImGui::BeginPopupContextItem())

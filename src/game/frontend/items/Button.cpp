@@ -14,7 +14,13 @@ namespace YimMenu
 
 	void Button::Draw()
 	{
-		if (ImGui::Button(Localization::TrWithId(m_Name, m_Name).c_str(), m_Size))
+		const auto label = Localization::TrWithId(m_Name, m_Name);
+		auto size = m_Size;
+		if (size.y > 0)
+			size.y = std::max(size.y, ImGui::GetFrameHeight());
+		if (size.x > 0)
+			size.x = std::max(size.x, ImGui::CalcTextSize(label.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x);
+		if (ImGui::Button(label.c_str(), size))
 		{
 			if (m_OnClick != nullptr)
 			{

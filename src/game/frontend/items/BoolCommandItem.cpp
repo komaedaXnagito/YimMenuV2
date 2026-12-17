@@ -61,7 +61,8 @@ namespace YimMenu
 			cfg.AnimationDuration = 0.12f;
 			cfg.FrameRounding = 1.0f;
 			cfg.KnobRounding = 1.0f;
-			cfg.Size = ImVec2(34.0f, 18.0f);
+			const float height = std::max(18.0f, ImGui::GetTextLineHeight());
+			cfg.Size = ImVec2(height * 1.9f, height);
 			cfg.On.KnobInset = 2.0f;
 			cfg.Off.KnobInset = 2.0f;
 			cfg.On.Palette = &onPalette;
@@ -82,14 +83,7 @@ namespace YimMenu
 
 		if (ImGui::IsItemHovered())
 		{
-			const auto& desc = m_Command->GetDescription();
-			ImGui::BeginTooltip();
-			if (!desc.empty())
-				ImGui::TextUnformatted(TR(desc));
-			ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-			ImGui::TextUnformatted(TR("Right-click for Favorites / Hotkey"));
-			ImGui::PopStyleColor();
-			ImGui::EndTooltip();
+			DrawCommandTooltip(*m_Command, true);
 
 			if (GetAsyncKeyState(VK_OEM_3) & 0x8000)
 				openHotkeyPopup = true;

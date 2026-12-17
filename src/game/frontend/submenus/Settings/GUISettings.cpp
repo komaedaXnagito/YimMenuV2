@@ -4,6 +4,7 @@
 #include "core/commands/FloatCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/styles/Themes.hpp"
+#include "game/frontend/Menu.hpp"
 #include <regex>
 
 namespace YimMenu
@@ -328,14 +329,30 @@ namespace YimMenu
 
 	static void DrawFontTab()
 	{
-		ImGuiIO& io = ImGui::GetIO();
-		static float scale = io.FontGlobalScale;
+		using namespace Menu::Font;
+		const int current = GetPercent();
+		static int pending = current;
+		static int previous = current;
+		if (previous != current)
+			pending = previous = current;
+
 		ImGui::TextUnformatted(TR("Font Configuration:"));
 		ImGui::Separator();
-		ImGui::Text(TR("Current Scale: %.2f"), io.FontGlobalScale);
-		ImGui::SliderFloat(TR("Font Scale"), &scale, 0.5f, 2.0f, "%.2f");
+		ImGui::Text(IsAutomatic() ? TR("Automatic scale: %d%%") : TR("Manual scale: %d%%"), current);
+		ImGui::TextUnformatted(TR("Font Scale"));
+		ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 18.0f));
+		ImGui::SliderInt("##menu_font_percent", &pending, MinPercent, MaxPercent, "%d%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::Button(TR("Apply Font Scale")))
-			io.FontGlobalScale = scale;
+			SetPercent(pending);
+		const char* reset = TR("Use Automatic Scaling");
+		const auto& style = ImGui::GetStyle();
+		if (ImGui::GetItemRectSize().x + style.ItemSpacing.x + ImGui::CalcTextSize(reset).x + 2 * style.FramePadding.x <= ImGui::GetContentRegionAvail().x)
+			ImGui::SameLine();
+		if (ImGui::Button(reset))
+		{
+			SetPercent(0);
+			pending = GetPercent();
+		}
 	}
 
 	std::shared_ptr<Category> DrawGUISettingsMenu()

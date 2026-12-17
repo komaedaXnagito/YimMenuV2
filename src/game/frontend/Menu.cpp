@@ -2,6 +2,7 @@
 #include "Menu.hpp"
 #include "core/frontend/manager/UIManager.hpp"
 #include "core/renderer/Renderer.hpp"
+#include "core/settings/IStateSerializer.hpp"
 #include "game/frontend/fonts/Fonts.hpp"
 #include "submenus/Self.hpp"
 #include "submenus/Vehicle.hpp"
@@ -16,6 +17,53 @@
 
 namespace YimMenu
 {
+	namespace Menu::Font
+	{
+		namespace
+		{
+			struct FontPreference final : IStateSerializer
+			{
+				FontPreference() : IStateSerializer("menu_font") {}
+
+				std::atomic<int> manualPercent{0};
+
+				void SaveStateImpl(nlohmann::json& state) override
+				{
+					state["percent"] = manualPercent.load();
+				}
+
+				void LoadStateImpl(nlohmann::json& state) override
+				{
+					const auto value = state.find("percent");
+					manualPercent = value != state.end() && value->is_number_integer()
+					        && *value >= MinPercent && *value <= MaxPercent
+					    ? value->get<int>() : 0;
+				}
+			} preference;
+		}
+
+		int GetPercent()
+		{
+			if (int percent = preference.manualPercent.load())
+				return percent;
+			const auto size = ImGui::GetIO().DisplaySize;
+			return AutomaticPercent(size.x, size.y);
+		}
+
+		bool IsAutomatic()
+		{
+			return preference.manualPercent.load() == 0;
+		}
+
+		void SetPercent(int percent)
+		{
+			if (percent != 0)
+				percent = std::clamp(percent, MinPercent, MaxPercent);
+			if (preference.manualPercent.exchange(percent) != percent)
+				preference.MarkStateDirty();
+		}
+	}
+
 	void Menu::Init()
 	{
 		// Arguably the only place this file should be edited at for more menus
@@ -35,7 +83,9 @@ namespace YimMenu
 			    if (!GUI::IsOpen())
 				    return;
 
-			    ImGui::PushFont(Menu::Font::g_DefaultFont);
+			    // ImGui 1.92 rasterizes at this size. Nested font switches inherit
+			    // it, and PopFont restores the size used by other overlays.
+			    ImGui::PushFont(Menu::Font::g_DefaultFont, Menu::Font::g_DefaultFontSize * Menu::Font::GetPercent() / 100.0f);
 
 			    UIManager::Draw();
 

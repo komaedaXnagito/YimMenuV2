@@ -1,73 +1,80 @@
-#include "game/pointers/Pointers.hpp"
-#include "game/frontend/Menu.hpp"
 #include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/UIManager.hpp"
+#include "game/frontend/Menu.hpp"
 #include "game/frontend/submenus/Settings/GUISettings.hpp"
 
 namespace YimMenu
 {
 	void RenderClassicTheme()
 	{
-		YimMenu::SyncColorCommandsToStyle();
+		SyncColorCommandsToStyle();
 
-		float windowWidth = *YimMenu::Pointers.ScreenResX / 2.5f;
-		float centerX = (*YimMenu::Pointers.ScreenResX - windowWidth) / 2.0f;
-		float centerY = *YimMenu::Pointers.ScreenResY / 5.0f;
-		ImVec2 windowSize(windowWidth, *YimMenu::Pointers.ScreenResY / 2.5f);
+		const auto screen = ImGui::GetIO().DisplaySize;
+		if (screen.x <= 0.0f || screen.y <= 0.0f)
+			return;
 
-		ImGui::SetNextWindowSize(windowSize, ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowPos(ImVec2(centerX, centerY), ImGuiCond_FirstUseEver);
+		const auto& style = ImGui::GetStyle();
+		const float scale = std::max(1.0f, ImGui::GetFontSize() / Menu::Font::g_DefaultFontSize);
+		const ImVec2 maxSize(screen.x * 0.96f, screen.y * 0.96f);
+		const ImVec2 minSize(std::min(640.0f * scale, maxSize.x), std::min(400.0f * scale, maxSize.y));
+		const ImVec2 initial(std::max(screen.x * 0.4f, minSize.x), std::max(screen.y * 0.4f, minSize.y));
+		ImGui::SetNextWindowSizeConstraints(minSize, maxSize);
+		ImGui::SetNextWindowSize(initial, ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
 
-		ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse;
-		auto pos = ImGui::GetCursorPos();
-		if(ImGui::Begin("##ClassicInputWindow", nullptr, flags))
+		constexpr auto flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoCollapse;
+		if (ImGui::Begin("##ClassicInputWindow", nullptr, flags))
 		{
-			if (ImGui::BeginChild("##submenus", ImVec2(120, ImGui::GetContentRegionAvail().y - 20), true, ImGuiWindowFlags_NoTitleBar))
-			{
-				const auto& submenus = YimMenu::UIManager::GetSubmenus();
-				auto activeSubmenu = YimMenu::UIManager::GetActiveSubmenu();
+			KeepMenuWindowVisible();
+			const auto& submenus = UIManager::GetSubmenus();
+			const auto available = ImGui::GetContentRegionAvail();
+			float labelWidth = ImGui::CalcTextSize("YimMenuV2").x;
+			for (const auto& submenu : submenus)
+				labelWidth = std::max(labelWidth, ImGui::CalcTextSize(TR(submenu->m_Name)).x);
 
-				for (auto& submenu : submenus)
+			const float sidebar = std::min(available.x * 0.35f,
+			    std::max(120.0f, labelWidth + 2.0f * style.WindowPadding.x + style.ScrollbarSize + 8.0f));
+			ImGui::BeginGroup();
+			if (ImGui::BeginChild("##submenus", ImVec2(sidebar, -ImGui::GetTextLineHeightWithSpacing()), ImGuiChildFlags_Borders))
+			{
+				for (const auto& submenu : submenus)
 				{
 					auto subLabel = Localization::TrWithId(submenu->m_Name, submenu->m_Name);
-					if (ImGui::Selectable(subLabel.c_str(), (submenu == activeSubmenu)))
+					if (ImGui::Selectable(subLabel.c_str(), submenu == UIManager::GetActiveSubmenu()))
 					{
-						YimMenu::UIManager::SetActiveSubmenu(submenu);
-						YimMenu::UIManager::SetShowContentWindow(true);
+						UIManager::SetActiveSubmenu(submenu);
+						UIManager::SetShowContentWindow(true);
 					}
 				}
 			}
 			ImGui::EndChild();
+			ImGui::TextUnformatted("YimMenuV2");
+			ImGui::EndGroup();
 
-			ImGui::Text("YimMenuV2");
-
-			pos.y -= 28;
-			ImGui::SetCursorPos(ImVec2(pos.x + 130, pos.y));
-
-			if (ImGui::BeginChild("##minisubmenus", ImVec2(0, 50), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			const auto active = UIManager::GetActiveSubmenu();
+			const float rowHeight = std::max(35.0f, ImGui::GetFrameHeight()) + 2.0f * style.WindowPadding.y + 2.0f;
+			ImGui::SetNextWindowSizeConstraints(ImVec2(0, rowHeight), ImVec2(available.x, std::max(rowHeight, available.y * 0.4f)));
+			if (ImGui::BeginChild("##minisubmenus", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
 			{
-				auto activeSubmenu = YimMenu::UIManager::GetActiveSubmenu();
-				if (activeSubmenu)
-					activeSubmenu->DrawCategorySelectors();
+				if (active)
+					active->DrawCategorySelectors();
 			}
 			ImGui::EndChild();
 
-			ImGui::SetCursorPos(ImVec2(pos.x + 130, pos.y + 60));
-
-			if (ImGui::BeginChild("##options", ImVec2(0, 0), true))
+			if (ImGui::BeginChild("##options", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
 			{
-				auto optionsFont = YimMenu::UIManager::GetOptionsFont();
+				auto optionsFont = UIManager::GetOptionsFont();
 				if (optionsFont)
 					ImGui::PushFont(optionsFont);
-
-				auto activeSubmenu = YimMenu::UIManager::GetActiveSubmenu();
-				if (activeSubmenu)
-					activeSubmenu->Draw();
-
+				if (active)
+					active->Draw();
 				if (optionsFont)
 					ImGui::PopFont();
 			}
 			ImGui::EndChild();
+			ImGui::EndGroup();
 		}
 		ImGui::End();
 	}

@@ -26,7 +26,7 @@ namespace YimMenu
 		memset(buffer, 0, sizeof(buffer));
 		memcpy(buffer, current_value.c_str(), std::min(current_value.size(), sizeof(buffer) - 1));
 
-		ImGui::SetNextItemWidth(260.0f);
+		ImGui::SetNextItemWidth(std::max(260.0f, ImGui::GetFontSize() * 12.0f));
 		const std::string rawLabel = m_LabelOverride.value_or(m_Command->GetLabel());
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
 		if (ImGui::InputText(displayLabel.c_str(), buffer, sizeof(buffer)))
@@ -36,7 +36,7 @@ namespace YimMenu
 
 		if (ImGui::IsItemHovered() && !m_Command->GetDescription().empty())
 		{
-			ImGui::SetTooltip("%s", TR(m_Command->GetDescription()));
+			DrawCommandTooltip(*m_Command);
 		}
 
 		if (ImGui::BeginPopupContextItem())

@@ -17,7 +17,6 @@
 #include "game/commands/PlayerCommand.hpp"
 #include "game/frontend/Menu.hpp"
 #include "game/frontend/submenus/Settings/GUISettings.hpp"
-#include "game/pointers/Pointers.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -166,7 +165,8 @@ namespace YimMenu
 			cfg.AnimationDuration = 0.12f;
 			cfg.FrameRounding = 1.0f;
 			cfg.KnobRounding = 1.0f;
-			cfg.Size = ImVec2(34.0f, 18.0f);
+			const float toggleHeight = std::max(18.0f, ImGui::GetTextLineHeight());
+			cfg.Size = ImVec2(toggleHeight * 1.9f, toggleHeight);
 			cfg.On.KnobInset = 2.0f;
 			cfg.Off.KnobInset = 2.0f;
 			cfg.On.Palette = &onPalette;
@@ -198,7 +198,7 @@ namespace YimMenu
 		{
 			ImDrawList* dl = ImGui::GetWindowDrawList();
 			const float availW = ImGui::GetContentRegionAvail().x;
-			const float height = 36.0f;
+			const float height = std::max(36.0f, ImGui::GetTextLineHeight() + 14.0f);
 			const ImVec2 pos = ImGui::GetCursorScreenPos();
 			const ImVec2 size(availW, height);
 
@@ -232,7 +232,7 @@ namespace YimMenu
 			const char* resolvedIcon = (icon && icon[0] != '\0') ? icon : kIconPuzzle;
 			if (collapsed)
 			{
-				DrawFontAwesomeIcon(dl, resolvedIcon, ImVec2(pos.x + size.x * 0.5f, pos.y + size.y * 0.5f), 16.0f, iconCol);
+				DrawFontAwesomeIcon(dl, resolvedIcon, ImVec2(pos.x + size.x * 0.5f, pos.y + size.y * 0.5f), std::min(30.0f, height * 0.45f), iconCol);
 				if (badgeCount > 0)
 				{
 					const ImVec2 dotCenter(maxPos.x - 9.0f, pos.y + 9.0f);
@@ -248,11 +248,11 @@ namespace YimMenu
 			}
 			else
 			{
-				DrawFontAwesomeIcon(dl, resolvedIcon, ImVec2(pos.x + 22.0f, pos.y + size.y * 0.5f), 15.0f, iconCol);
+				DrawFontAwesomeIcon(dl, resolvedIcon, ImVec2(pos.x + 22.0f, pos.y + size.y * 0.5f), std::min(26.0f, height * 0.42f), iconCol);
 
 				ImVec2 labelSize = ImGui::CalcTextSize(label);
 				ImVec2 labelPos(pos.x + 40.0f, pos.y + (size.y - labelSize.y) * 0.5f);
-				dl->AddText(labelPos, textCol, label);
+				float labelEnd = maxPos.x - 6.0f;
 
 				if (badgeCount > 0)
 				{
@@ -260,8 +260,9 @@ namespace YimMenu
 					std::snprintf(badgeBuf, sizeof(badgeBuf), "%d", badgeCount);
 					ImVec2 badgeTextSize = ImGui::CalcTextSize(badgeBuf);
 					float pillW = std::max(badgeTextSize.x + 12.0f, 22.0f);
-					float pillH = 19.0f;
+					float pillH = badgeTextSize.y + 4.0f;
 					ImVec2 pillMin(maxPos.x - pillW - 8.0f, pos.y + (size.y - pillH) * 0.5f);
+					labelEnd = pillMin.x - 6.0f;
 					ImVec2 pillMax(pillMin.x + pillW, pillMin.y + pillH);
 					ImU32 pillBg = ImGui::GetColorU32(highlightBadge ? WithAlpha(palette.accent, 0.28f) : WithAlpha(palette.border, 0.45f));
 					ImU32 pillText = ImGui::GetColorU32(highlightBadge ? palette.text : palette.textMuted);
@@ -271,6 +272,11 @@ namespace YimMenu
 					    pillText,
 					    badgeBuf);
 				}
+				dl->PushClipRect(pos, ImVec2(labelEnd, maxPos.y), true);
+				dl->AddText(labelPos, textCol, label);
+				dl->PopClipRect();
+				if (hovered && labelPos.x + labelSize.x > labelEnd)
+					ImGui::SetTooltip("%s", label);
 			}
 
 			return clicked;
@@ -283,6 +289,7 @@ namespace YimMenu
 
 			ImDrawList* dl = ImGui::GetWindowDrawList();
 			const float availW = ImGui::GetContentRegionAvail().x;
+			const float scale = std::max(1.0f, ImGui::GetFontSize() / Menu::Font::g_DefaultFontSize);
 			const ImVec2 cardMin = ImGui::GetCursorScreenPos();
 			const float padX = 12.0f;
 			const float padY = 9.0f;
@@ -300,7 +307,8 @@ namespace YimMenu
 			const bool isFav = Favorites::IsFavorite(cmd->GetHash());
 			const std::string hotkeyStr = FormatHotkeyShort(cmd->GetHash());
 
-			const float rightControlsW = 34.0f + (hotkeyStr.empty() ? 0.0f : (ImGui::CalcTextSize(hotkeyStr.c_str()).x + 20.0f));
+			const float starBtnSize = std::max(24.0f, ImGui::GetFrameHeight());
+			const float rightControlsW = starBtnSize + 10.0f + (hotkeyStr.empty() ? 0.0f : (ImGui::CalcTextSize(hotkeyStr.c_str()).x + 20.0f));
 			const float leftAreaW = std::max(140.0f, availW - padX * 2.0f - rightControlsW);
 
 			// Top interactive row
@@ -337,7 +345,7 @@ namespace YimMenu
 			else if (auto* intCmd = dynamic_cast<IntCommand*>(cmd))
 			{
 				int value = intCmd->GetState();
-				ImGui::SetNextItemWidth(std::min(190.0f, leftAreaW * 0.55f));
+				ImGui::SetNextItemWidth(std::min(190.0f * scale, leftAreaW * 0.55f));
 				if (intCmd->GetMinimum().has_value() && intCmd->GetMaximum().has_value())
 				{
 					if (ImGui::SliderInt(label.c_str(), &value, intCmd->GetMinimum().value(), intCmd->GetMaximum().value()))
@@ -352,7 +360,7 @@ namespace YimMenu
 			else if (auto* floatCmd = dynamic_cast<FloatCommand*>(cmd))
 			{
 				float value = floatCmd->GetState();
-				ImGui::SetNextItemWidth(std::min(190.0f, leftAreaW * 0.55f));
+				ImGui::SetNextItemWidth(std::min(190.0f * scale, leftAreaW * 0.55f));
 				if (floatCmd->GetMinimum().has_value() && floatCmd->GetMaximum().has_value())
 				{
 					if (ImGui::SliderFloat(label.c_str(), &value, floatCmd->GetMinimum().value(), floatCmd->GetMaximum().value(), "%.2f"))
@@ -376,7 +384,7 @@ namespace YimMenu
 						break;
 					}
 				}
-				ImGui::SetNextItemWidth(std::min(210.0f, leftAreaW * 0.6f));
+				ImGui::SetNextItemWidth(std::min(210.0f * scale, leftAreaW * 0.6f));
 				if (ImGui::BeginCombo(label.c_str(), preview))
 				{
 					for (const auto& entry : listCmd->GetList())
@@ -397,7 +405,7 @@ namespace YimMenu
 				std::string current = strCmd->GetString();
 				char buf[256]{};
 				std::strncpy(buf, current.c_str(), sizeof(buf) - 1);
-				ImGui::SetNextItemWidth(std::min(220.0f, leftAreaW * 0.6f));
+				ImGui::SetNextItemWidth(std::min(220.0f * scale, leftAreaW * 0.6f));
 				if (ImGui::InputText(label.c_str(), buf, sizeof(buf)))
 					strCmd->SetStringValue(buf);
 			}
@@ -427,7 +435,7 @@ namespace YimMenu
 			if (desc[0] != '\0')
 			{
 				ImGui::PushStyleColor(ImGuiCol_Text, palette.textMuted);
-				ImGui::PushTextWrapPos(cardMin.x + padX + leftAreaW);
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftAreaW);
 				ImGui::TextUnformatted(desc);
 				ImGui::PopTextWrapPos();
 				ImGui::PopStyleColor();
@@ -436,14 +444,14 @@ namespace YimMenu
 
 			const ImVec2 contentMax = ImGui::GetItemRectMax();
 			const float cardHeight = std::max(contentMax.y - cardMin.y + padY, 44.0f);
-			const ImVec2 cardMax(cardMin.x + availW, cardMin.y + cardHeight);
+			// Reserve space for the hotkey and star even when the control needs horizontal scrolling.
+			const ImVec2 cardMax(std::max(cardMin.x + availW, contentMax.x + rightControlsW + padX), cardMin.y + cardHeight);
 
 			// Right-side hotkey badge + favorite star button
 			float rightCursorX = cardMax.x - padX;
 			const float centerY = (cardMin.y + cardMax.y) * 0.5f;
 
 			// Favorite star button
-			const float starBtnSize = 24.0f;
 			rightCursorX -= starBtnSize;
 			ImGui::SetCursorScreenPos(ImVec2(rightCursorX, centerY - starBtnSize * 0.5f));
 			if (ImGui::InvisibleButton("##fav_star", ImVec2(starBtnSize, starBtnSize)))
@@ -464,14 +472,14 @@ namespace YimMenu
 			    dl,
 			    kIconStar,
 			    ImVec2(rightCursorX + starBtnSize * 0.5f, centerY),
-			    13.0f,
+			    starBtnSize * 0.54f,
 			    ImGui::GetColorU32(isFav ? palette.starActive : (starHovered ? palette.text : WithAlpha(palette.textMuted, 0.60f))));
 
 			if (!hotkeyStr.empty())
 			{
 				ImVec2 hkSize = ImGui::CalcTextSize(hotkeyStr.c_str());
 				float pillW = hkSize.x + 12.0f;
-				float pillH = 20.0f;
+				float pillH = hkSize.y + 4.0f;
 				rightCursorX -= (pillW + 8.0f);
 				ImVec2 pillMin(rightCursorX, centerY - pillH * 0.5f);
 				ImVec2 pillMax(rightCursorX + pillW, centerY + pillH * 0.5f);
@@ -491,7 +499,7 @@ namespace YimMenu
 			dl->ChannelsMerge();
 
 			ImGui::SetCursorScreenPos(ImVec2(cardMin.x, cardMax.y + 6.0f));
-			ImGui::Dummy(ImVec2(0.0f, 0.0f));
+			ImGui::Dummy(ImVec2(cardMax.x - cardMin.x, 0.0f));
 			ImGui::PopID();
 		}
 
@@ -514,21 +522,28 @@ namespace YimMenu
 			return active;
 		}
 
-		void DrawCategoryBar(const std::shared_ptr<Submenu>& submenu, const SleekPalette& palette)
+		float DrawCategoryBar(const std::shared_ptr<Submenu>& submenu, const SleekPalette& palette, float width)
 		{
 			if (!submenu || submenu->m_Categories.empty())
-				return;
+				return 0.0f;
+
+			const float btnH = std::max(30.0f, ImGui::GetTextLineHeight() + 11.0f);
+			float requiredW = 28.0f;
+			for (const auto& cat : submenu->m_Categories)
+				if (cat)
+					requiredW += std::max(ImGui::CalcTextSize(TR(cat->m_Name)).x + 24.0f, 64.0f) + 6.0f;
+			const float barH = btnH + 10.0f + (requiredW > width ? ImGui::GetStyle().ScrollbarSize : 0.0f);
 
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 5.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 0.0f));
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, palette.headerBg);
 
-			if (ImGui::BeginChild("##sleek_categories", ImVec2(0.0f, 40.0f), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+			if (ImGui::BeginChild("##sleek_categories", ImVec2(width, barH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
 			{
 				// Allow mouse wheel to scroll horizontal category bar smoothly
 				if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f)
 				{
-					float nextScroll = ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * 45.0f;
+					float nextScroll = ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * btnH * 1.5f;
 					ImGui::SetScrollX(std::clamp(nextScroll, 0.0f, ImGui::GetScrollMaxX()));
 				}
 
@@ -545,7 +560,6 @@ namespace YimMenu
 					const char* catLabel = TR(cat->m_Name);
 					const ImVec2 textSize = ImGui::CalcTextSize(catLabel);
 					const float btnW = std::max(textSize.x + 24.0f, 64.0f);
-					const float btnH = 30.0f;
 					const ImVec2 pos = ImGui::GetCursorScreenPos();
 					const ImVec2 maxPos(pos.x + btnW, pos.y + btnH);
 
@@ -583,6 +597,7 @@ namespace YimMenu
 
 			ImGui::PopStyleColor();
 			ImGui::PopStyleVar(2);
+			return barH;
 		}
 
 		void DrawSearchResults(
@@ -652,9 +667,9 @@ namespace YimMenu
 				ImGui::Spacing();
 				ImGui::PushStyleColor(ImGuiCol_Text, palette.textMuted);
 				if (Localization::IsChinese())
-					ImGui::Text("未找到与 \"%s\" 匹配的功能或页面。", queryRaw.c_str());
+					ImGui::TextWrapped("未找到与 \"%s\" 匹配的功能或页面。", queryRaw.c_str());
 				else
-					ImGui::Text("No features or pages match \"%s\".", queryRaw.c_str());
+					ImGui::TextWrapped("No features or pages match \"%s\".", queryRaw.c_str());
 				ImGui::PopStyleColor();
 				return;
 			}
@@ -709,9 +724,9 @@ namespace YimMenu
 				{
 					ImGui::PushStyleColor(ImGuiCol_Text, palette.textMuted);
 					if (Localization::IsChinese())
-						ImGui::Text("已显示前 %zu 条（共 %zu 条结果），输入更多关键词可精确筛选。", kMaxShown, cmdMatches.size());
+						ImGui::TextWrapped("已显示前 %zu 条（共 %zu 条结果），输入更多关键词可精确筛选。", kMaxShown, cmdMatches.size());
 					else
-						ImGui::Text("Showing %zu of %zu results. Type more characters to narrow down.", kMaxShown, cmdMatches.size());
+						ImGui::TextWrapped("Showing %zu of %zu results. Type more characters to narrow down.", kMaxShown, cmdMatches.size());
 					ImGui::PopStyleColor();
 				}
 			}
@@ -769,14 +784,22 @@ namespace YimMenu
 		static char searchBuf[128]{};
 		static bool focusSearchNextFrame = false;
 
-		const float screenW = static_cast<float>(*YimMenu::Pointers.ScreenResX);
-		const float screenH = static_cast<float>(*YimMenu::Pointers.ScreenResY);
-		const float defaultW = std::clamp(screenW * 0.52f, 820.0f, 1180.0f);
-		const float defaultH = std::clamp(screenH * 0.62f, 540.0f, 780.0f);
+		const ImGuiViewport* viewport = ImGui::GetMainViewport();
+		const float screenW = viewport->WorkSize.x;
+		const float screenH = viewport->WorkSize.y;
+		if (screenW <= 0.0f || screenH <= 0.0f)
+			return;
+
+		const float scale = std::max(1.0f, ImGui::GetFontSize() / Menu::Font::g_DefaultFontSize);
+		const float growth = 1.0f + (scale - 1.0f) * 0.42f;
+		const ImVec2 maxSize(screenW * 0.92f, screenH * 0.92f);
+		const ImVec2 minSize(std::min(680.0f * growth, maxSize.x), std::min(460.0f * growth, maxSize.y));
+		const float defaultW = std::min(std::clamp(screenW * 0.52f, 820.0f, 1180.0f) * growth, maxSize.x);
+		const float defaultH = std::min(std::clamp(screenH * 0.62f, 540.0f, 780.0f) * growth, maxSize.y);
 
 		ImGui::SetNextWindowSize(ImVec2(defaultW, defaultH), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowPos(ImVec2((screenW - defaultW) * 0.5f, (screenH - defaultH) * 0.5f), ImGuiCond_FirstUseEver);
-		ImGui::SetNextWindowSizeConstraints(ImVec2(680.0f, 460.0f), ImVec2(screenW * 0.92f, screenH * 0.92f));
+		ImGui::SetNextWindowPos(viewport->WorkPos + ImVec2((screenW - defaultW) * 0.5f, (screenH - defaultH) * 0.5f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSizeConstraints(minSize, maxSize);
 
 		// Keyboard shortcuts (Ctrl+K focuses search, Escape clears search / returns to submenu)
 		const ImGuiIO& io = ImGui::GetIO();
@@ -803,8 +826,8 @@ namespace YimMenu
 
 		if (ImGui::Begin("##SleekMainWindow", nullptr, windowFlags))
 		{
-			const ImVec2 winPos = ImGui::GetWindowPos();
 			const ImVec2 winSize = ImGui::GetWindowSize();
+			const ImVec2 winPos = KeepMenuWindowVisible();
 			ImDrawList* winDl = ImGui::GetWindowDrawList();
 
 			const auto& submenus = UIManager::GetSubmenus();
@@ -812,34 +835,48 @@ namespace YimMenu
 			auto activeBoolCommands = CollectActiveBoolCommands();
 			const bool isSearching = (searchBuf[0] != '\0');
 
-			const float sidebarW = sidebarCollapsed ? 62.0f : 206.0f;
+			const float lineH = ImGui::GetTextLineHeight();
+			const float navH = std::max(36.0f, lineH + 14.0f);
+			float expandedW = std::max(206.0f, ImGui::CalcTextSize("YimMenu V2").x + 70.0f);
+			for (const auto& submenu : submenus)
+				if (submenu)
+					expandedW = std::max(expandedW, ImGui::CalcTextSize(TR(submenu->m_Name)).x + 64.0f + ImGui::GetStyle().ScrollbarSize);
+			const float utilityW = std::max(ImGui::CalcTextSize(TR("Active")).x, ImGui::CalcTextSize(TR("Favorites")).x);
+			expandedW = std::max(expandedW, utilityW + ImGui::CalcTextSize("99").x + 84.0f);
+			const float sidebarW = sidebarCollapsed ? 62.0f : std::min(expandedW, winSize.x * 0.4f);
 
 			// ==================== LEFT SIDEBAR ====================
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, palette.sidebarBg);
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 10.0f));
-			if (ImGui::BeginChild("##sleek_sidebar", ImVec2(sidebarW, winSize.y), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar))
+			if (ImGui::BeginChild("##sleek_sidebar", ImVec2(sidebarW, winSize.y), ImGuiChildFlags_AlwaysUseWindowPadding))
 			{
 				ImDrawList* sbDl = ImGui::GetWindowDrawList();
 
 				// Brand header row (also acts as clean visual anchor)
 				const ImVec2 brandPos = ImGui::GetCursorScreenPos();
-				const float brandH = 38.0f;
+				const float brandH = std::max(38.0f, lineH + 10.0f);
 				if (!sidebarCollapsed)
 				{
 					const char* title = "YimMenu";
 					ImVec2 titleSize = ImGui::CalcTextSize(title);
-					sbDl->AddText(ImVec2(brandPos.x + 8.0f, brandPos.y + (brandH - titleSize.y) * 0.5f), ImGui::GetColorU32(palette.text), title);
+					const float toggleSize = std::max(26.0f, lineH * 0.7f);
+					const float brandW = ImGui::GetContentRegionAvail().x - toggleSize;
+					if (titleSize.x + 12.0f <= brandW)
+						sbDl->AddText(ImVec2(brandPos.x + 8.0f, brandPos.y + (brandH - titleSize.y) * 0.5f), ImGui::GetColorU32(palette.text), title);
 
 					// Accent "V2" pill
 					const char* ver = "V2";
 					ImVec2 verSize = ImGui::CalcTextSize(ver);
-					ImVec2 pillMin(brandPos.x + 14.0f + titleSize.x, brandPos.y + (brandH - 20.0f) * 0.5f);
-					ImVec2 pillMax(pillMin.x + verSize.x + 10.0f, pillMin.y + 20.0f);
-					sbDl->AddRectFilled(pillMin, pillMax, ImGui::GetColorU32(palette.accentSoft), 5.0f);
-					sbDl->AddText(ImVec2(pillMin.x + 5.0f, pillMin.y + (20.0f - verSize.y) * 0.5f), ImGui::GetColorU32(palette.accent), ver);
+					if (titleSize.x + verSize.x + 28.0f <= brandW)
+					{
+						const float pillH = verSize.y + 4.0f;
+						ImVec2 pillMin(brandPos.x + 14.0f + titleSize.x, brandPos.y + (brandH - pillH) * 0.5f);
+						ImVec2 pillMax(pillMin.x + verSize.x + 10.0f, pillMin.y + pillH);
+						sbDl->AddRectFilled(pillMin, pillMax, ImGui::GetColorU32(palette.accentSoft), 5.0f);
+						sbDl->AddText(ImVec2(pillMin.x + 5.0f, pillMin.y + 2.0f), ImGui::GetColorU32(palette.accent), ver);
+					}
 
 					// Collapse button
-					const float toggleSize = 26.0f;
 					ImVec2 btnPos(brandPos.x + ImGui::GetContentRegionAvail().x - toggleSize, brandPos.y + (brandH - toggleSize) * 0.5f);
 					ImGui::SetCursorScreenPos(btnPos);
 					if (ImGui::InvisibleButton("##collapse_sidebar", ImVec2(toggleSize, toggleSize)))
@@ -875,7 +912,10 @@ namespace YimMenu
 				ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
 				// Scrollable submenu navigation area
-				const float footerReserve = sidebarCollapsed ? 96.0f : 122.0f;
+				const char* hint = TR("INSERT  |  Ctrl+K Search");
+				const float hintWidth = std::max(1.0f, ImGui::GetContentRegionAvail().x - 6.0f);
+				const float hintH = sidebarCollapsed ? 0.0f : ImGui::CalcTextSize(hint, nullptr, false, hintWidth).y + 12.0f;
+				const float footerReserve = navH * 2.0f + 30.0f + hintH;
 				const float navListH = std::max(80.0f, ImGui::GetContentRegionAvail().y - footerReserve);
 				if (ImGui::BeginChild("##sleek_nav_list", ImVec2(0.0f, navListH), ImGuiChildFlags_None))
 				{
@@ -939,7 +979,7 @@ namespace YimMenu
 					ImGui::Dummy(ImVec2(0.0f, 4.0f));
 					ImGui::PushStyleColor(ImGuiCol_Text, palette.textMuted);
 					ImGui::SetCursorPosX(14.0f);
-					ImGui::TextUnformatted(TR("INSERT  |  Ctrl+K Search"));
+					ImGui::TextWrapped("%s", hint);
 					ImGui::PopStyleColor();
 				}
 			}
@@ -956,18 +996,32 @@ namespace YimMenu
 
 			// ==================== RIGHT WORKSPACE ====================
 			const float rightX = sidebarW + 1.0f;
-			const float rightW = std::max(200.0f, winSize.x - rightX);
-			const float headerH = 52.0f;
+			const float rightW = std::max(1.0f, winSize.x - rightX);
+			const float rowH = std::max(32.0f, ImGui::GetFrameHeight());
+			const char* langLabel = Localization::IsChinese() ? "中 / EN##lang" : "EN / 中##lang";
+			const float langBtnW = ImGui::CalcTextSize(langLabel, nullptr, true).x + std::max(16.0f, ImGui::GetStyle().FramePadding.x * 2.0f);
+			const bool showDisable = !isSearching && viewMode == SleekViewMode::ActiveFeatures && !activeBoolCommands.empty();
+			const char* disableLabel = TR("Disable All");
+			const float disableW = showDisable ? ImGui::CalcTextSize(disableLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f + 8.0f : 0.0f;
+			const float preferredSearchW = std::clamp(rightW * 0.34f, 180.0f, 280.0f * scale);
+			// Move search and its adjacent action onto a second line when the title would be crowded.
+			const bool splitHeader = rightW < preferredSearchW + langBtnW + disableW + 72.0f + lineH * 11.0f;
+			const float minimumSearchW = std::max(100.0f, ImGui::CalcTextSize(TR("Search")).x + 20.0f);
+			const float headerW = std::max(rightW, 32.0f + std::max(minimumSearchW + disableW, langBtnW + lineH * 2.0f + 40.0f));
+			const float searchW = splitHeader ? headerW - 32.0f - disableW : preferredSearchW;
+			const float headerH = rowH + 20.0f + (splitHeader ? rowH + 6.0f : 0.0f) + (headerW > rightW ? ImGui::GetStyle().ScrollbarSize : 0.0f);
+			const float topRowY = 10.0f + (rowH - ImGui::GetFrameHeight()) * 0.5f;
+			const float searchY = topRowY + (splitHeader ? rowH + 6.0f : 0.0f);
 
 			// Top Header Bar
 			ImGui::SetCursorPos(ImVec2(rightX, 0.0f));
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, palette.headerBg);
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 10.0f));
-			if (ImGui::BeginChild("##sleek_header", ImVec2(rightW, headerH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+			if (ImGui::BeginChild("##sleek_header", ImVec2(rightW, headerH), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar))
 			{
 				ImDrawList* hdrDl = ImGui::GetWindowDrawList();
 				const ImVec2 hdrStart = ImGui::GetCursorScreenPos();
-				const float contentH = headerH - 20.0f;
+				const float contentH = rowH;
 
 				// Left: Breadcrumb title
 				const char* hdrIcon = kIconPuzzle;
@@ -1004,10 +1058,14 @@ namespace YimMenu
 						secondaryTitle = TR(cat->m_Name);
 				}
 
-				DrawFontAwesomeIcon(hdrDl, hdrIcon, ImVec2(hdrStart.x + 10.0f, hdrStart.y + contentH * 0.5f), 16.0f, ImGui::GetColorU32(palette.accent));
+				const float titleW = std::max(1.0f, headerW - 32.0f - langBtnW - 8.0f - (splitHeader ? 0.0f : searchW + disableW + 8.0f));
+				const ImVec2 titleEnd = hdrStart + ImVec2(titleW, contentH);
+				hdrDl->PushClipRect(hdrStart, titleEnd, true);
+				DrawFontAwesomeIcon(hdrDl, hdrIcon, ImVec2(hdrStart.x + 10.0f, hdrStart.y + contentH * 0.5f), std::min(24.0f, 16.0f * scale), ImGui::GetColorU32(palette.accent));
 				ImVec2 titleSize = ImGui::CalcTextSize(primaryTitle.c_str());
 				ImVec2 titlePos(hdrStart.x + 28.0f, hdrStart.y + (contentH - titleSize.y) * 0.5f);
 				hdrDl->AddText(titlePos, ImGui::GetColorU32(palette.text), primaryTitle.c_str());
+				float titleRight = titlePos.x + titleSize.x;
 
 				if (!secondaryTitle.empty())
 				{
@@ -1015,19 +1073,24 @@ namespace YimMenu
 					ImVec2 slashPos(titlePos.x + titleSize.x, titlePos.y);
 					hdrDl->AddText(slashPos, ImGui::GetColorU32(WithAlpha(palette.textMuted, 0.65f)), " / ");
 					hdrDl->AddText(ImVec2(slashPos.x + slashSize.x, titlePos.y), ImGui::GetColorU32(palette.textMuted), secondaryTitle.c_str());
+					titleRight += slashSize.x + ImGui::CalcTextSize(secondaryTitle.c_str()).x;
+				}
+				hdrDl->PopClipRect();
+				if (titleRight > titleEnd.x && ImGui::IsMouseHoveringRect(hdrStart, titleEnd) && ImGui::BeginTooltip())
+				{
+					ImGui::PushTextWrapPos(std::min(screenW * 0.75f, 20.0f * lineH));
+					ImGui::Text("%s%s%s", primaryTitle.c_str(), secondaryTitle.empty() ? "" : " / ", secondaryTitle.c_str());
+					ImGui::PopTextWrapPos();
+					ImGui::EndTooltip();
 				}
 
 				// Right: Quick Language Toggle + Global Search Bar (+ Disable All button when in Active view)
-				const float searchW = std::clamp(rightW * 0.34f, 180.0f, 280.0f);
-				float rightEdgeX = rightW - 16.0f;
+				float rightEdgeX = headerW - 16.0f;
 
 				// Quick 中 / EN toggle pill
 				{
-					const char* langLabel = Localization::IsChinese() ? "中 / EN##lang" : "EN / 中##lang";
-					const char* langVisible = Localization::IsChinese() ? "中 / EN" : "EN / 中";
-					const float langBtnW = ImGui::CalcTextSize(langVisible).x + 16.0f;
 					rightEdgeX -= langBtnW;
-					ImGui::SetCursorPos(ImVec2(rightEdgeX, (headerH - ImGui::GetFrameHeight()) * 0.5f));
+					ImGui::SetCursorPos(ImVec2(rightEdgeX, topRowY));
 					ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_FrameBg]);
 					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);
 					if (ImGui::Button(langLabel, ImVec2(langBtnW, 0.0f)))
@@ -1035,15 +1098,13 @@ namespace YimMenu
 					ImGui::PopStyleColor(2);
 					if (ImGui::IsItemHovered())
 						ImGui::SetTooltip("%s", Localization::IsChinese() ? TR("Switch to English") : TR("Switch to Chinese"));
-					rightEdgeX -= 8.0f;
+					rightEdgeX = splitHeader ? headerW - 16.0f : rightEdgeX - 8.0f;
 				}
 
-				if (!isSearching && viewMode == SleekViewMode::ActiveFeatures && !activeBoolCommands.empty())
+				if (showDisable)
 				{
-					const char* disableLabel = TR("Disable All");
-					const float btnW = ImGui::CalcTextSize(disableLabel).x + 22.0f;
-					rightEdgeX -= btnW;
-					ImGui::SetCursorPos(ImVec2(rightEdgeX, (headerH - ImGui::GetFrameHeight()) * 0.5f));
+					rightEdgeX -= disableW - 8.0f;
+					ImGui::SetCursorPos(ImVec2(rightEdgeX, searchY));
 					if (ImGui::Button(disableLabel))
 					{
 						for (auto* cmd : activeBoolCommands)
@@ -1053,7 +1114,7 @@ namespace YimMenu
 				}
 
 				const float searchX = rightEdgeX - searchW;
-				ImGui::SetCursorPos(ImVec2(searchX, (headerH - ImGui::GetFrameHeight()) * 0.5f));
+				ImGui::SetCursorPos(ImVec2(searchX, searchY));
 
 				if (focusSearchNextFrame)
 				{
@@ -1061,10 +1122,13 @@ namespace YimMenu
 					focusSearchNextFrame = false;
 				}
 
-				const float clearBtnW = isSearching ? 26.0f : 0.0f;
+				const float clearBtnW = isSearching ? std::max(26.0f, rowH * 0.75f) : 0.0f;
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
 				ImGui::SetNextItemWidth(searchW - clearBtnW);
-				ImGui::InputTextWithHint("##sleek_search", TR("Search features... (Ctrl+K)"), searchBuf, sizeof(searchBuf));
+				const char* hint = TR("Search features... (Ctrl+K)");
+				if (ImGui::CalcTextSize(hint).x + ImGui::GetStyle().FramePadding.x * 2.0f > searchW)
+					hint = TR("Search");
+				ImGui::InputTextWithHint("##sleek_search", hint, searchBuf, sizeof(searchBuf));
 				ImGui::PopStyleVar();
 
 				if (isSearching)
@@ -1072,15 +1136,16 @@ namespace YimMenu
 					ImGui::SameLine(0.0f, 4.0f);
 					ImVec2 clearPos = ImGui::GetCursorScreenPos();
 					float fh = ImGui::GetFrameHeight();
-					if (ImGui::InvisibleButton("##clear_search", ImVec2(22.0f, fh)))
+					const float clearW = clearBtnW - 4.0f;
+					if (ImGui::InvisibleButton("##clear_search", ImVec2(clearW, fh)))
 						searchBuf[0] = '\0';
 					bool clrHov = ImGui::IsItemHovered();
 					if (clrHov)
 					{
-						hdrDl->AddRectFilled(clearPos, clearPos + ImVec2(22.0f, fh), ImGui::GetColorU32(palette.cardHoverBg), 5.0f);
+						hdrDl->AddRectFilled(clearPos, clearPos + ImVec2(clearW, fh), ImGui::GetColorU32(palette.cardHoverBg), 5.0f);
 						ImGui::SetTooltip("%s", TR("Clear Search (Esc)"));
 					}
-					DrawFontAwesomeIcon(hdrDl, kIconTimes, clearPos + ImVec2(11.0f, fh * 0.5f), 12.0f, ImGui::GetColorU32(clrHov ? palette.text : palette.textMuted));
+					DrawFontAwesomeIcon(hdrDl, kIconTimes, clearPos + ImVec2(clearW * 0.5f, fh * 0.5f), clearW * 0.55f, ImGui::GetColorU32(clrHov ? palette.text : palette.textMuted));
 				}
 			}
 			ImGui::EndChild();
@@ -1100,8 +1165,7 @@ namespace YimMenu
 			if (showCategories)
 			{
 				ImGui::SetCursorPos(ImVec2(rightX, contentTopY));
-				DrawCategoryBar(activeSubmenu, palette);
-				contentTopY += 40.0f;
+				contentTopY += DrawCategoryBar(activeSubmenu, palette, rightW);
 				winDl->AddLine(
 				    ImVec2(winPos.x + rightX, winPos.y + contentTopY),
 				    ImVec2(winPos.x + winSize.x, winPos.y + contentTopY),
@@ -1114,7 +1178,7 @@ namespace YimMenu
 			ImGui::SetCursorPos(ImVec2(rightX, contentTopY));
 			ImGui::PushStyleColor(ImGuiCol_ChildBg, palette.windowBg);
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 14.0f));
-			if (ImGui::BeginChild("##options", ImVec2(rightW, winSize.y - contentTopY), ImGuiChildFlags_AlwaysUseWindowPadding))
+			if (ImGui::BeginChild("##options", ImVec2(rightW, std::max(1.0f, winSize.y - contentTopY)), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar))
 			{
 				ImFont* optionsFont = UIManager::GetOptionsFont();
 				if (optionsFont)
@@ -1181,7 +1245,7 @@ namespace YimMenu
 				draggingWindow = false;
 			if (draggingWindow && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f))
 			{
-				ImGui::SetWindowPos(ImVec2(winPos.x + io.MouseDelta.x, winPos.y + io.MouseDelta.y));
+				KeepMenuWindowVisible(winPos + io.MouseDelta);
 			}
 		}
 		ImGui::End();

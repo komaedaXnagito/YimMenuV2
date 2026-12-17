@@ -17,7 +17,10 @@ namespace YimMenu
 			g_HotkeySystem.CreateHotkey(link->m_Chain);
 		}
 
-		ImGui::SameLine(250);
+		const auto& style = ImGui::GetStyle();
+		const float column = std::max(250.0f, ImGui::GetFontSize() * 12.0f);
+		if (ImGui::GetItemRectSize().x + style.ItemSpacing.x <= column && column < ImGui::GetContentRegionAvail().x)
+			ImGui::SameLine(column);
 		ImGui::BeginGroup();
 
 		if (link->m_Chain.empty())
@@ -29,7 +32,6 @@ namespace YimMenu
 		}
 		else
 		{
-			ImGui::PushItemWidth(35);
 			int i = 0;
 			for (auto key : link->m_Chain)
 			{
@@ -37,6 +39,7 @@ namespace YimMenu
 				strcpy(key_label, g_HotkeySystem.GetHotkeyLabel(key).data());
 
 				ImGui::PushID(i);
+				ImGui::SetNextItemWidth(std::max(35.0f, ImGui::CalcTextSize(key_label).x + 2.0f * style.FramePadding.x));
 				ImGui::InputText("##keylabel", key_label, 32, ImGuiInputTextFlags_ReadOnly);
 				if (ImGui::IsItemClicked())
 				{
@@ -50,9 +53,7 @@ namespace YimMenu
 				i++;
 				ImGui::SameLine();
 			}
-			ImGui::PopItemWidth();
 
-			ImGui::SameLine();
 			if (ImGui::Button(TR("Clear")))
 			{
 				link->m_Chain.clear();
