@@ -17,7 +17,7 @@ namespace YimMenu
 	{
 		if (!m_Command)
 		{
-			ImGui::Text("Unknown string command!");
+			ImGui::TextUnformatted(TR("Unknown string command!"));
 			return;
 		}
 

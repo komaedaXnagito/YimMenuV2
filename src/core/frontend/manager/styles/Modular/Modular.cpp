@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include <algorithm>
 #include "game/pointers/Pointers.hpp"
 #include "game/frontend/Menu.hpp"
@@ -79,9 +80,9 @@ namespace YimMenu
 				ImGui::PopFont();
 
 				// Label below button
-				ImVec2 labelSize = ImGui::CalcTextSize(submenu->m_Name.c_str());
+				ImVec2 labelSize = ImGui::CalcTextSize(TR(submenu->m_Name));
 				ImVec2 labelPos(center.x - labelSize.x / 2, bubblePos.y + bubbleSize.y + 6);
-				drawList->AddText(labelPos, textColor, submenu->m_Name.c_str());
+				drawList->AddText(labelPos, textColor, TR(submenu->m_Name));
 			}
 			ImGui::End();
 		}

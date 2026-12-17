@@ -95,13 +95,13 @@ namespace YimMenu
 				{"Aimbot", "自动瞄准"},
 				{"Ammu-Nation", "武装国度"},
 				{"Custom Weapons", "自定义武器"},
-				{"Join", "加入战局"},
+				{"Join", "加入"},
 				{"Bounty", "悬赏"},
 				{"Enhancements", "增强功能"},
 				{"Matchmaking (Client)", "匹配设置（客户端）"},
 				{"Matchmaking (Server)", "匹配设置（服务端）"},
 				{"Kill", "击杀"},
-				{"Delete", "清理删除"},
+				{"Delete", "删除"},
 				{"Bring", "拉取实体"},
 				{"Weather", "天气"},
 				{"Time", "时间"},
@@ -174,7 +174,7 @@ namespace YimMenu
 				{"Amethyst Dark", "深空紫晶"},
 				{"Crimson Carbon", "绯红曜碳"},
 				{"Classic Yim", "经典绿黑"},
-				{"Language", "界面语言"},
+				{"Language", "语言"},
 				{"Choose the menu language", "选择菜单显示语言"},
 				{"UI Style", "界面风格"},
 				{"Choose the UI style", "选择界面布局风格"},
@@ -317,7 +317,6 @@ namespace YimMenu
 				{"Session Type", "战局类型"},
 				{"Join Session Type", "战局类型"},
 				{"Join Session", "加入战局"},
-				{"Join", "加入"},
 				{"Amount", "金额"},
 				{"Bounty Amount", "悬赏金额"},
 				{"Anonymous", "匿名"},
@@ -401,7 +400,6 @@ namespace YimMenu
 				{"Unload IPL", "卸载 IPL"},
 				{"Teleport to IPL", "传送到 IPL"},
 				{"Ped Model", "NPC 模型名"},
-				{"Spawn Ped", "生成 NPC"},
 				{"Object Model", "物体模型名"},
 				{"Spawn Object", "生成物体"},
 
@@ -525,7 +523,6 @@ namespace YimMenu
 				{"Show Object Distance", "显示物体距离"},
 				{"Overlay Enabled", "启用悬浮信息栏"},
 				{"Overlay Show FPS", "悬浮栏显示帧率 (FPS)"},
-				{"Chat", "聊天"},
 				{"Clear Chat", "清空聊天记录"},
 
 				// ==================== Common Command Descriptions ====================
@@ -603,6 +600,14 @@ namespace YimMenu
 				{"Show frame rate in the info overlay", "在悬浮信息栏中实时显示帧率 (FPS)"},
 				{"Allows you to buy everything for free.", "商店购物免除费用"},
 				{"Force-unlocks GTA+ content. Use with caution", "强制解锁 GTA+ 会员专属内容（请谨慎使用）"},
+
+#include "zh/Common.inc"
+#include "zh/Commands.inc"
+#include "zh/Options.inc"
+#include "zh/Properties.inc"
+#include "zh/Editors.inc"
+#include "zh/Panels.inc"
+#include "zh/Views.inc"
 			};
 			return kDict;
 		}
@@ -624,6 +629,31 @@ namespace YimMenu
 		return Features::_LanguageSelector.GetState() == 0;
 	}
 
+	std::string_view Localization::ChineseText()
+	{
+		static const std::string text = [] {
+			std::string result;
+			for (const auto& [key, translation] : GetZhDictionary())
+				result += translation;
+			return result;
+		}();
+		return text;
+	}
+
+	const char* Localization::ListOption(std::string_view command, const char* option)
+	{
+		// Language names stay recognizable even when the current language is unfamiliar.
+		if (!option)
+			return "";
+		if (command == "language" || !IsChinese())
+			return option;
+		if (command == "weather" && std::string_view(option) == "Clear")
+			return TR("Clear sky");
+		if (command == "diamondcasinoheistprimarytarget" && std::string_view(option) == "Gold")
+			return TR("Gold bars");
+		return Tr(option);
+	}
+
 	void Localization::ToggleLanguage()
 	{
 		Features::_LanguageSelector.SetState(IsChinese() ? 1 : 0);
@@ -631,7 +661,9 @@ namespace YimMenu
 
 	const char* Localization::Tr(std::string_view key)
 	{
-		if (key.empty() || !IsChinese())
+		if (key.empty())
+			return "";
+		if (!IsChinese())
 			return key.data();
 
 		if (const char* zh = LookupZh(key))
@@ -672,7 +704,8 @@ namespace YimMenu
 		}
 		else if (!stableId.empty())
 		{
-			out.append("##");
+			// ImGui hashes only the part after ###, independent of the displayed language.
+			out.append("###");
 			out.append(stableId);
 		}
 		return out;

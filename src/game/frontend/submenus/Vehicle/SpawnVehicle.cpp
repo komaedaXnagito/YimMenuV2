@@ -3,6 +3,7 @@
 #include "core/backend/ScriptMgr.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/frontend/Notifications.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/backend/Self.hpp"
 #include "game/backend/PersonalVehicles.hpp"
 #include "game/gta/data/Vehicles.hpp"
@@ -62,19 +63,19 @@ namespace YimMenu::Submenus
 
 			static char search[64];
 			ImGui::SetNextItemWidth(300.f);
-			ImGui::InputTextWithHint("Name", "Search", search, sizeof(search));
+			ImGui::InputTextWithHint(TR("Name"), TR("Search"), search, sizeof(search));
 
 			ImGui::SetNextItemWidth(300.f);
-			if (ImGui::BeginCombo("Class", selectedClass == -1 ? "All" : g_VehicleClassNames[selectedClass]))
+			if (ImGui::BeginCombo(TR("Class"), selectedClass == -1 ? TR("All") : TR(g_VehicleClassNames[selectedClass])))
 			{
-				if (ImGui::Selectable("All", selectedClass == -1))
+				if (ImGui::Selectable(TR("All"), selectedClass == -1))
 				{
 					selectedClass = -1;
 				}
 
 				for (int i = 0; i < g_VehicleClassNames.size(); i++)
 				{
-					if (ImGui::Selectable(g_VehicleClassNames[i], selectedClass == i))
+					if (ImGui::Selectable(TR(g_VehicleClassNames[i]), selectedClass == i))
 					{
 						selectedClass = i;
 					}
@@ -89,7 +90,7 @@ namespace YimMenu::Submenus
 			{
 				if (vehicleNames.empty())
 				{
-					ImGui::Text("Natives not cached yet.");
+					ImGui::TextUnformatted(TR("Natives not cached yet."));
 				}
 				else
 				{
@@ -147,18 +148,18 @@ namespace YimMenu::Submenus
 
 		spawn->AddItem(std::make_unique<ImGuiItem>([] {
 			if (!*Pointers.IsSessionStarted)
-				return ImGui::TextDisabled("Join GTA Online.");
+				return ImGui::TextDisabled("%s", TR("Join GTA Online."));
 
 			PersonalVehicles::Update();
 
 			static char search[64];
 			ImGui::SetNextItemWidth(300.f);
-			ImGui::InputTextWithHint("Name", "Search", search, sizeof(search));
+			ImGui::InputTextWithHint(TR("Name"), TR("Search"), search, sizeof(search));
 
 			ImGui::SetNextItemWidth(300.f);
-			if (ImGui::BeginCombo("Garage", selectedGarageStr.empty() ? "All" : selectedGarageStr.c_str()))
+			if (ImGui::BeginCombo(TR("Garage"), selectedGarageStr.empty() ? TR("All") : selectedGarageStr.c_str()))
 			{
-				if (ImGui::Selectable("All", selectedGarageStr.empty()))
+				if (ImGui::Selectable(TR("All"), selectedGarageStr.empty()))
 				{
 					selectedGarageStr.clear();
 				}
@@ -179,7 +180,7 @@ namespace YimMenu::Submenus
 			{
 				if (PersonalVehicles::GetPersonalVehicles().empty())
 				{
-					ImGui::Text("Stats not loaded yet.");
+					ImGui::TextUnformatted(TR("Stats not loaded yet."));
 				}
 				else
 				{

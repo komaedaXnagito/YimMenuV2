@@ -25,6 +25,7 @@ namespace YimMenu
 		std::string m_ContextFuncName;
 		float m_AnimationOffset = -m_CardSizeX;
 		bool m_Erasing = false;
+		bool m_Localize = true;
 		std::uint32_t m_Identifier;
 	};
 
@@ -35,7 +36,7 @@ namespace YimMenu
 		std::mutex m_mutex;
 
 		// duration is in milliseconds
-		Notification ShowImpl(std::string title, std::string message, NotificationType type, int duration, std::function<void()> context_function, std::string context_function_name);
+		Notification ShowImpl(std::string title, std::string message, NotificationType type, int duration, std::function<void()> context_function, std::string context_function_name, bool localize);
 		void DrawImpl();
 		bool EraseImpl(Notification notification);
 
@@ -48,7 +49,13 @@ namespace YimMenu
 	public:
 		static Notification Show(std::string title, std::string message, NotificationType type = NotificationType::Info, int duration = 5000, std::function<void()> context_function = nullptr, std::string context_function_name = "")
 		{
-			return GetInstance().ShowImpl(title, message, type, duration, context_function, context_function_name);
+			return GetInstance().ShowImpl(title, message, type, duration, context_function, context_function_name, true);
+		}
+
+		// Script authors supply their own text, even if it happens to match a menu label.
+		static Notification ShowRaw(std::string title, std::string message, NotificationType type, int duration)
+		{
+			return GetInstance().ShowImpl(std::move(title), std::move(message), type, duration, nullptr, {}, false);
 		}
 
 		static void Draw()

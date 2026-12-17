@@ -19,7 +19,7 @@ namespace YimMenu
 	{
 		if (!m_Command)
 		{
-			ImGui::Text("Unknown!");
+			ImGui::TextUnformatted(TR("Unknown!"));
 			return;
 		}
 

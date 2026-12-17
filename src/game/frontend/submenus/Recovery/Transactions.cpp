@@ -1,4 +1,5 @@
 #include "StatEditor.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/backend/ScriptMgr.hpp"
 #include "core/frontend/Notifications.hpp"
@@ -220,7 +221,7 @@ namespace YimMenu::Submenus
 						if (!NETSHOPPING::NET_GAMESERVER_BASKET_ADD_ITEM(&scr_item, item.m_Quantity))
 						{
 							Notifications::Show("Transactions",
-							    std::format("Failed to add {} (x{}) to basket", item.m_PrimaryItem.m_Name, item.m_Quantity),
+							    Localization::Format("Failed to add {} (x{}) to basket", item.m_PrimaryItem.m_Name, item.m_Quantity),
 							    NotificationType::Error);
 							txn_failed = true;
 							NETSHOPPING::NET_GAMESERVER_BASKET_END();
@@ -383,7 +384,7 @@ namespace YimMenu::Submenus
 		if (
 		    required ?
 		        ImGui::InputText(label.data(), item.m_Name, sizeof(item.m_Name)) :
-		        ImGui::InputTextWithHint(label.data(), "Optional", item.m_Name, sizeof(item.m_Name)))
+		        ImGui::InputTextWithHint(label.data(), TR("Optional"), item.m_Name, sizeof(item.m_Name)))
 		{
 			item.m_Hash = Joaat(item.m_Name);
 			if (auto cat_item = Pointers.GetCatalogItem(Pointers.NetCatalog, &item.m_Hash))
@@ -403,7 +404,7 @@ namespace YimMenu::Submenus
 
 		if (!item.m_IsValid && !empty)
 		{
-			SetTransactionError("Item not found!");
+			SetTransactionError(TR("Item not found!"));
 			is_valid = false;
 			return false;
 		}
@@ -411,22 +412,25 @@ namespace YimMenu::Submenus
 		// TODO: maybe not check this every tick?
 		if (BANNED_ITEM_HASHES.contains(item.m_Hash))
 		{
-			SetTransactionError("This item has been blocked for your safety");
+			SetTransactionError(TR("This item has been blocked for your safety"));
 			is_valid = false;
 			return false;
 		}
 
 		if (validate_category && !IsPriceModifier(item.m_IntendedCategory) && item.m_IntendedCategory != info.m_Category.m_Hash && !empty)
 		{
+			const auto message = Localization::Format("Item category {} does not match txn category {}",
+			    TR(CategoryNameFromHash(item.m_IntendedCategory)),
+			    TR(info.m_Category.m_Name));
 			if (info.m_Type == TransactionInfo::Type::SERVICE)
 			{
-				SetTransactionError(std::format("Item category {} does not match txn category {}", CategoryNameFromHash(item.m_IntendedCategory), info.m_Category.m_Name));
+				SetTransactionError(message);
 				is_valid = false;
 				return false;
 			}
 			else
 			{
-				SetTransactionWarning(std::format("Item category {} does not match txn category {}", CategoryNameFromHash(item.m_IntendedCategory), info.m_Category.m_Name));
+				SetTransactionWarning(message);
 			}
 		}
 
@@ -443,31 +447,31 @@ namespace YimMenu::Submenus
 			ImGui::PushID(i);
 			if (ShouldSwapItemParams(info.m_Category.m_Hash))
 			{
-				if (EditTransactionItem("Item", info, item.m_SecondaryItem, txn_valid, true, false)) // TODO: validate if this corresponds to the correct non-inventory category
+				if (EditTransactionItem(TR("Item"), info, item.m_SecondaryItem, txn_valid, true, false)) // TODO: validate if this corresponds to the correct non-inventory category
 					item.m_Price = item.m_SecondaryItem.m_IntendedPrice;
-				EditTransactionItem("Inventory Slot", info, item.m_PrimaryItem, txn_valid, true, true);
+				EditTransactionItem(TR("Inventory Slot"), info, item.m_PrimaryItem, txn_valid, true, true);
 			}
 			else
 			{
-				if (EditTransactionItem("Item", info, item.m_PrimaryItem, txn_valid, true, true))
+				if (EditTransactionItem(TR("Item"), info, item.m_PrimaryItem, txn_valid, true, true))
 					item.m_Price = item.m_PrimaryItem.m_IntendedPrice;
-				EditTransactionItem("Secondary Item", info, item.m_SecondaryItem, txn_valid, false, false); // TODO: is this ever used outside of inventory stuff?
+				EditTransactionItem(TR("Secondary Item"), info, item.m_SecondaryItem, txn_valid, false, false); // TODO: is this ever used outside of inventory stuff?
 			}
 
 			ImGui::SetNextItemWidth(180.0f);
-			if (ImGui::InputScalar("Quantity", ImGuiDataType_U32, &item.m_Quantity))
+			if (ImGui::InputScalar(TR("Quantity"), ImGuiDataType_U32, &item.m_Quantity))
 			{
 				if (item.m_Quantity == 0)
 					item_to_delete = i; // assume the user wants this item gone
 			}
 
 			ImGui::SetNextItemWidth(180.0f);
-			ImGui::InputInt("Price", &item.m_Price);
+			ImGui::InputInt(TR("Price"), &item.m_Price);
 
 			ImGui::SetNextItemWidth(180.0f);
-			ImGui::InputInt("Stat Value", &item.m_StatValue); // I'm not actually sure what this does ngl
+			ImGui::InputInt(TR("Stat Value"), &item.m_StatValue); // I'm not actually sure what this does ngl
 
-			if (info.m_Basket.m_BasketItems.size() > 1 && ImGui::Button("Delete"))
+			if (info.m_Basket.m_BasketItems.size() > 1 && ImGui::Button(TR("Delete")))
 				item_to_delete = i;
 			ImGui::PopID();
 
@@ -478,7 +482,7 @@ namespace YimMenu::Submenus
 		if (item_to_delete.has_value())
 			info.m_Basket.m_BasketItems.erase(std::next(info.m_Basket.m_BasketItems.begin(), *item_to_delete));
 
-		if (ImGui::Button("Add Item"))
+		if (ImGui::Button(TR("Add Item")))
 		{
 			info.m_Basket.m_BasketItems.push_back({});
 		}
@@ -486,15 +490,15 @@ namespace YimMenu::Submenus
 
 	static void RenderServiceEditor(TransactionInfo& info, bool& txn_valid)
 	{
-		if (EditTransactionItem("Item", info, info.m_Service.m_Item, txn_valid))
+		if (EditTransactionItem(TR("Item"), info, info.m_Service.m_Item, txn_valid))
 			info.m_Service.m_Price = info.m_Service.m_Item.m_IntendedPrice;
 		if (info.m_Service.m_Item.m_IntendedPrice != 0 || info.m_Action.m_Hash != "NET_SHOP_ACTION_EARN"_J)
 		{
 			ImGui::SetNextItemWidth(180.0f);
-			ImGui::InputInt("Price", &info.m_Service.m_Price);
+			ImGui::InputInt(TR("Price"), &info.m_Service.m_Price);
 			if (info.m_Service.m_Price > info.m_Service.m_Item.m_IntendedPrice && info.m_Action.m_Hash == "NET_SHOP_ACTION_EARN"_J)
 			{
-				SetTransactionError(std::format("Item price exceeds maximum allowed ({})", info.m_Service.m_Item.m_IntendedPrice));
+				SetTransactionError(Localization::Format("Item price exceeds maximum allowed ({})", info.m_Service.m_Item.m_IntendedPrice));
 				txn_valid = false;
 			}
 		}
@@ -507,31 +511,32 @@ namespace YimMenu::Submenus
 
 		normal->AddItem(std::make_unique<ImGuiItem>([] {
 			if (!NativeInvoker::AreHandlersCached())
-				return ImGui::TextDisabled("Natives not cached yet");
+				return ImGui::TextDisabled("%s", TR("Natives not cached yet"));
 
 			if (AnticheatBypass::IsFSLProvidingLocalSaves())
-				return ImGui::TextDisabled("Transactions are not supported with FSL local saves enabled");
+				return ImGui::TextDisabled("%s", TR("Transactions are not supported with FSL local saves enabled"));
 
 			if (!NETSHOPPING::NET_GAMESERVER_CATALOG_IS_VALID())
-				return ImGui::TextDisabled("Catalog not loaded yet");
+				return ImGui::TextDisabled("%s", TR("Catalog not loaded yet"));
 
-			ImGui::Text("Warning: You are solely responsible for what you do with this tool. If you don't know what you're doing, you'll likely get banned");
+			ImGui::TextWrapped("%s", TR("Warning: You are solely responsible for what you do with this tool. If you don't know what you're doing, you'll likely get banned"));
 
 			static TransactionInfo info{};
 			bool txn_valid{true};
 
+			const char* types[] = {TR("Basket"), Localization::IsChinese() ? TR("SERVICE") : "Service"};
 			ImGui::SetNextItemWidth(180.0f);
-			if (ImGui::Combo("Type", reinterpret_cast<int*>(&info.m_Type), "Basket\0Service\0"))
+			if (ImGui::Combo(TR("Type"), reinterpret_cast<int*>(&info.m_Type), types, IM_ARRAYSIZE(types)))
 				OnTransactionTypeChanged(info);
 
 			ImGui::SetNextItemWidth(250.0f);
-			if (ImGui::BeginCombo("Category", info.m_Category.m_Name))
+			if (ImGui::BeginCombo(TR("Category"), TR(info.m_Category.m_Name)))
 			{
 				for (auto& item : NET_SHOP_CATEGORIES)
 				{
 					if ((info.m_Type != TransactionInfo::Type::SERVICE) ^ IsCategoryService(item.second))
 					{
-						if (ImGui::Selectable(item.first, item.second == info.m_Category.m_Hash))
+						if (ImGui::Selectable(Localization::TrWithId(item.first, item.first).c_str(), item.second == info.m_Category.m_Hash))
 						{
 							info.m_Category.m_Name = item.first;
 							info.m_Category.m_Hash = item.second;
@@ -545,13 +550,13 @@ namespace YimMenu::Submenus
 			}
 
 			ImGui::SetNextItemWidth(250.0f);
-			if (ImGui::BeginCombo("Action", info.m_Action.m_Name))
+			if (ImGui::BeginCombo(TR("Action"), TR(info.m_Action.m_Name)))
 			{
 				for (auto& item : NET_SHOP_ACTIONS)
 				{
 					if (info.m_Type != TransactionInfo::Type::SERVICE || IsActionService(item.second))
 					{
-						if (ImGui::Selectable(item.first, item.second == info.m_Action.m_Hash))
+						if (ImGui::Selectable(Localization::TrWithId(item.first, item.first).c_str(), item.second == info.m_Action.m_Hash))
 						{
 							info.m_Action.m_Name = item.first;
 							info.m_Action.m_Hash = item.second;
@@ -578,12 +583,12 @@ namespace YimMenu::Submenus
 			ImGui::Separator();
 
 			ImGui::BeginDisabled(!txn_valid);
-			if (ImGui::Button("Trigger"))
+			if (ImGui::Button(TR("Trigger")))
 				FiberPool::Push([] {
 					ProcessTransaction(info);
 				});
 			if (!txn_valid && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-				ImGui::SetTooltip("The transaction isn't valid. Ensure that all fields are filled out correctly");
+				ImGui::SetTooltip("%s", TR("The transaction isn't valid. Ensure that all fields are filled out correctly"));
 			ImGui::EndDisabled();
 		}));
 

@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "Items.hpp"
 #include "core/commands/ColorCommand.hpp"
 #include "core/commands/Command.hpp"
@@ -16,12 +17,13 @@ namespace YimMenu
 	{
 		if (!m_Command)
 		{
-			ImGui::Text("Unknown color picker!");
+			ImGui::TextUnformatted(TR("Unknown color picker!"));
 			return;
 		}
 
 		auto color = m_Command->GetState();
-		auto label = m_LabelOverride.has_value() ? m_LabelOverride.value().c_str() : m_Command->GetLabel().c_str();
+		const auto displayLabel = Localization::TrWithId(m_LabelOverride.value_or(m_Command->GetLabel()), m_Command->GetName());
+		const char* label = displayLabel.c_str();
 
 		ImGui::SameLine();
 

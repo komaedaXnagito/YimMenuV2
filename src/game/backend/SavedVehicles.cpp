@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "SavedVehicles.hpp"
 
 #include "core/backend/ScriptMgr.hpp"
@@ -168,10 +169,10 @@ namespace YimMenu
 				{
 					if (spawnInside)
 						Self::GetPed().SetInVehicle(veh.GetHandle());
-					Notifications::Show("Persist Car", std::format("Spawned {}", fileName), NotificationType::Success);
+					Notifications::Show("Persist Car", Localization::Format("Spawned {}", fileName), NotificationType::Success);
 				}
 				else
-					Notifications::Show("Persist Car", std::format("Unable to spawn {}", fileName), NotificationType::Error);
+					Notifications::Show("Persist Car", Localization::Format("Unable to spawn {}", fileName), NotificationType::Error);
 			}
 			catch (std::exception& e)
 			{

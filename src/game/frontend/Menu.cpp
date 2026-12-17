@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "Menu.hpp"
 #include "core/frontend/manager/UIManager.hpp"
 #include "core/renderer/Renderer.hpp"
@@ -58,22 +59,20 @@ namespace YimMenu
 		return &ranges[0];
 	}
 
-	static const ImWchar* GetGlyphRangesChineseExtra()
+	static const ImWchar* GetChineseGlyphRanges(ImFontAtlas* atlas)
 	{
-		static const ImWchar ranges[] = {
-		    0x3000, 0x303F, // CJK Symbols and Punctuation
-		    0x4F3D, 0x4F3D, // 伽
-		    0x66DC, 0x66DC, // 曜
-		    0x6D4F, 0x6D4F, // 浏
-		    0x7EEF, 0x7EEF, // 绯
-		    0x7FE1, 0x7FE1, // 翡
-		    0x8393, 0x8393, // 莓
-		    0x98D9, 0x98D9, // 飙
-		    0x9ABC, 0x9ABC, // 骼
-		    0xFF00, 0xFFEF, // Halfwidth and Fullwidth Forms
-		    0,
-		};
-		return &ranges[0];
+		// The atlas keeps this pointer until Build(). Include uncommon characters from the dictionary.
+		static ImVector<ImWchar> ranges;
+		if (ranges.empty())
+		{
+			ImFontGlyphRangesBuilder builder;
+			builder.AddRanges(atlas->GetGlyphRangesChineseSimplifiedCommon());
+			builder.AddText(Localization::ChineseText().data());
+			// Bilingual landmark names and status messages also contain text outside the dictionary.
+			builder.AddText("「」『』，。！？：；（）【】、…“”共词乞伽俱剂博坊坪峡废戈柏汤狄田甸翼耶脱舍舞谷郡锡鲁抵");
+			builder.BuildRanges(&ranges);
+		}
+		return ranges.Data;
 	}
 
 	static ImFont* CreateFontWithCyrillicSupport(ImGuiIO& io, float size)
@@ -83,15 +82,19 @@ namespace YimMenu
 
 		auto font = io.Fonts->AddFontFromMemoryTTF(const_cast<std::uint8_t*>(Fonts::MainFont), sizeof(Fonts::MainFont), size, &FontCfg, io.Fonts->GetGlyphRangesDefault());
 
-		// just use Arial for Cyrillic
-
 		FontCfg.MergeMode = true;
-		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "arial.ttf").string().c_str(), size, &FontCfg, GetGlyphRangesCyrillicOnly());
-		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "meiryo.ttc").string().c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesJapanese());
-		const auto msyhPath = (std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "msyh.ttc").string();
-		io.Fonts->AddFontFromFileTTF(msyhPath.c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
-		io.Fonts->AddFontFromFileTTF(msyhPath.c_str(), size, &FontCfg, GetGlyphRangesChineseExtra());
-		io.Fonts->AddFontFromFileTTF((std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts" / "malgun.ttf").string().c_str(), size, &FontCfg, io.Fonts->GetGlyphRangesKorean());
+		const auto fontDir = std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts";
+		auto merge = [&](const char* file, const ImWchar* ranges) {
+			const auto path = fontDir / file;
+			return std::filesystem::exists(path) && io.Fonts->AddFontFromFileTTF(path.string().c_str(), size, &FontCfg, ranges);
+		};
+
+		merge("arial.ttf", GetGlyphRangesCyrillicOnly());
+		const auto* chinese = GetChineseGlyphRanges(io.Fonts);
+		if (!merge("msyh.ttc", chinese) && !merge("Deng.ttf", chinese))
+			merge("simsun.ttc", chinese);
+		merge("meiryo.ttc", io.Fonts->GetGlyphRangesJapanese());
+		merge("malgun.ttf", io.Fonts->GetGlyphRangesKorean());
 
 		io.Fonts->Build();
 

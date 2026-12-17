@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "core/commands/Command.hpp"
 #include "core/frontend/Notifications.hpp"
 #include "game/backend/PersonalVehicles.hpp"
@@ -23,7 +24,7 @@ namespace YimMenu::Features
 			}
 
 			if (count > 0)
-				Notifications::Show("Fix All Vehicles", std::format("{} vehicles fixed.", count), NotificationType::Success);
+				Notifications::Show("Fix All Vehicles", Localization::Format("{} vehicles fixed.", count), NotificationType::Success);
 			else
 				Notifications::Show("Fix All Vehicles", "No vehicles to fix.");
 		}

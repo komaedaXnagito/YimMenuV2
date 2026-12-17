@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "Items.hpp"
 #include "core/backend/FiberPool.hpp"
 
@@ -13,7 +14,7 @@ namespace YimMenu
 
 	void Button::Draw()
 	{
-		if (ImGui::Button(m_Name.data(), m_Size))
+		if (ImGui::Button(Localization::TrWithId(m_Name, m_Name).c_str(), m_Size))
 		{
 			if (m_OnClick != nullptr)
 			{

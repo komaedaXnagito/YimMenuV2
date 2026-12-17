@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "Items.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
@@ -18,7 +19,7 @@ namespace YimMenu
 	{
 		if (!m_Command)
 		{
-			ImGui::Text("Unknown!");
+			ImGui::TextUnformatted(TR("Unknown!"));
 			return;
 		}
 
@@ -31,23 +32,23 @@ namespace YimMenu
 		if (Self::GetPed())
 		{
 			ImGui::SameLine();
-			if (ImGui::Button("Current"))
+			if (ImGui::Button(TR("Current")))
 				m_Command->SetState(Self::GetPed().GetPosition());
 		}
 		ImGui::SameLine();
-		if (ImGui::Button("Saved..."))
+		if (ImGui::Button(TR("Saved...")))
 			ImGui::OpenPopup("##saved");
 
 		if (ImGui::BeginPopup("##saved", ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize))
 		{
-			ImGui::Text("Click on a location to select it. Add more at Teleport > Saved");
+			ImGui::TextUnformatted(TR("Click on a location to select it. Add more at Teleport > Saved"));
 			InputTextWithHint("##filter", "Search", &m_CurrentFilter).Draw();
 
 			const float max_length = *Pointers.ScreenResY / 3.2;
 
 			// TODO: duplicated code
 			ImGui::BeginGroup();
-			ImGui::Text("Categories");
+			ImGui::TextUnformatted(TR("Categories"));
 
 			if (ImGui::BeginListBox("##categories", {200, max_length}))
 			{
@@ -68,7 +69,7 @@ namespace YimMenu
 			ImGui::EndGroup();
 			ImGui::SameLine();
 			ImGui::BeginGroup();
-			ImGui::Text("Locations");
+			ImGui::TextUnformatted(TR("Locations"));
 			if (ImGui::BeginListBox("##saved_locs", {200, max_length}))
 			{
 				if (SavedLocations::GetAllSavedLocations().find(m_CurrentCategory) != SavedLocations::GetAllSavedLocations().end())
@@ -102,7 +103,7 @@ namespace YimMenu
 
 			ImGui::EndGroup();
 
-			if (ImGui::Button("Close"))
+			if (ImGui::Button(TR("Close")))
 			{
 				ImGui::CloseCurrentPopup();
 			}
@@ -114,7 +115,7 @@ namespace YimMenu
 		if (!label.empty())
 		{
 			ImGui::SameLine();
-			ImGui::Text("%s", label.c_str());
+			ImGui::TextUnformatted(TR(label));
 		}
 
 		ImGui::PopID();

@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "Notifications.hpp"
 
 #include "core/backend/FiberPool.hpp"
@@ -41,7 +42,7 @@ namespace YimMenu
 		}
 	}
 
-	Notification Notifications::ShowImpl(std::string title, std::string message, NotificationType type, int duration, std::function<void()> context_function, std::string context_function_name)
+	Notification Notifications::ShowImpl(std::string title, std::string message, NotificationType type, int duration, std::function<void()> context_function, std::string context_function_name, bool localize)
 	{
 		if (title.empty() || message.empty())
 			return {};
@@ -62,6 +63,7 @@ namespace YimMenu
 		}
 
 		Notification notification{};
+		notification.m_Localize = localize;
 		notification.m_Title = title;
 		notification.m_Message = message;
 		notification.m_Type = type;
@@ -115,8 +117,10 @@ namespace YimMenu
 		const float innerLeft = 22.0f;
 		const float innerRight = 14.0f;
 		const float wrapW = std::max(120.0f, cardWidth - innerLeft - innerRight);
-		const ImVec2 titleSize = ImGui::CalcTextSize(notification.m_Title.c_str(), nullptr, false, wrapW - 22.0f);
-		const ImVec2 msgSize = ImGui::CalcTextSize(notification.m_Message.c_str(), nullptr, false, wrapW);
+		const char* title = notification.m_Localize ? TR(notification.m_Title) : notification.m_Title.c_str();
+		const char* message = notification.m_Localize ? TR(notification.m_Message) : notification.m_Message.c_str();
+		const ImVec2 titleSize = ImGui::CalcTextSize(title, nullptr, false, wrapW - 22.0f);
+		const ImVec2 msgSize = ImGui::CalcTextSize(message, nullptr, false, wrapW);
 		const float actionH = notification.m_ContextFunc ? (ImGui::GetFrameHeight() + 8.0f) : 0.0f;
 		const float cardHeight = std::max(72.0f, 12.0f + titleSize.y + 6.0f + msgSize.y + actionH + 16.0f);
 
@@ -164,20 +168,20 @@ namespace YimMenu
 				dl->AddText(iconFont, iconSize, ImVec2(titleX, titleY + (titleSize.y - sz.y) * 0.5f), ImGui::GetColorU32(toast.accent), toast.icon);
 				titleX += sz.x + 8.0f;
 			}
-			dl->AddText(ImVec2(titleX, titleY), ImGui::GetColorU32(textCol), notification.m_Title.c_str());
+			dl->AddText(ImVec2(titleX, titleY), ImGui::GetColorU32(textCol), title);
 
 			// Wrapped body message
 			ImGui::SetCursorScreenPos(ImVec2(winMin.x + innerLeft, titleY + titleSize.y + 5.0f));
 			ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(std::min(mutedCol.x * 1.25f, 1.0f), std::min(mutedCol.y * 1.25f, 1.0f), std::min(mutedCol.z * 1.25f, 1.0f), 1.0f));
 			ImGui::PushTextWrapPos(winMax.x - innerRight);
-			ImGui::TextUnformatted(notification.m_Message.c_str());
+			ImGui::TextUnformatted(message);
 			ImGui::PopTextWrapPos();
 			ImGui::PopStyleColor();
 
 			if (notification.m_ContextFunc)
 			{
 				ImGui::SetCursorScreenPos(ImVec2(winMin.x + innerLeft, ImGui::GetCursorScreenPos().y + 4.0f));
-				if (ImGui::SmallButton(notification.m_ContextFuncName.c_str()))
+				if (ImGui::SmallButton(TR(notification.m_ContextFuncName)))
 				{
 					auto fn = notification.m_ContextFunc;
 					FiberPool::Push([fn] {

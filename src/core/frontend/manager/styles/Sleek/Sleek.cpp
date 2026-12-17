@@ -372,7 +372,7 @@ namespace YimMenu
 				{
 					if (entry.first == currentVal)
 					{
-						preview = entry.second;
+						preview = Localization::ListOption(listCmd->GetName(), entry.second);
 						break;
 					}
 				}
@@ -382,10 +382,12 @@ namespace YimMenu
 					for (const auto& entry : listCmd->GetList())
 					{
 						bool selected = (entry.first == currentVal);
-						if (ImGui::Selectable(entry.second, selected))
+						ImGui::PushID(entry.first);
+						if (ImGui::Selectable(Localization::ListOption(listCmd->GetName(), entry.second), selected))
 							listCmd->SetState(entry.first);
 						if (selected)
 							ImGui::SetItemDefaultFocus();
+						ImGui::PopID();
 					}
 					ImGui::EndCombo();
 				}

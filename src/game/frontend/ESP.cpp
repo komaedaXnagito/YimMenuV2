@@ -1,4 +1,5 @@
 #include "ESP.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/gta/Object.hpp"
 #include "common.hpp"
 #include "core/commands/BoolCommand.hpp"
@@ -301,16 +302,16 @@ namespace YimMenu
 		if (is_camera)
 		{
 			color = Red;
-			info += " (Camera)";
+			info += TR(" (Camera)");
 		}
 		else if (is_signal_jammer)
 		{
 			color = Red;
-			info += " (Jammer)";
+			info += TR(" (Jammer)");
 		}
 		else if (is_mission_object)
 		{
-			info += " (Mission)";
+			info += TR(" (Mission)");
 		}
 
 		if (auto screenPos = worldToScreen(coords))

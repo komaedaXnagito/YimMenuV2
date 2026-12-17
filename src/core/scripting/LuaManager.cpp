@@ -1,3 +1,4 @@
+#include "core/frontend/manager/Localization.hpp"
 #include "LuaManager.hpp"
 #include "core/filemgr/FileMgr.hpp"
 #include "core/backend/ScriptMgr.hpp"
@@ -133,7 +134,7 @@ namespace YimMenu
 
 					if (script->IsMalfunctioning())
 					{
-						Notifications::Show("Lua Scripting", std::format("Script {} has been unloaded due to a malfunction. Check the console for more details", script->GetName()), NotificationType::Warning);
+						Notifications::Show("Lua Scripting", Localization::Format("Script {} has been unloaded due to a malfunction. Check the console for more details", script->GetName()), NotificationType::Warning);
 						unload = true;
 					}
 					else if (script->GetLoadState() == LuaScript::LoadState::WANT_UNLOAD)

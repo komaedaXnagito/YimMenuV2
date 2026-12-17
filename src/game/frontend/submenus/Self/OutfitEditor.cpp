@@ -1,6 +1,7 @@
 #include "OutfitEditor.hpp"
 #include "game/frontend/items/Items.hpp"
 #include "core/backend/FiberPool.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/backend/Outfit.hpp"
 #include "core/frontend/Notifications.hpp"
 #include "game/backend/Self.hpp"
@@ -49,7 +50,7 @@ namespace YimMenu
 			{
 				auto& item = t.second;
 				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} [0,{}]##1", item.label, item.drawable_id_max).c_str(), &item.drawable_id))
+				if (ImGui::InputInt(std::format("{} [0,{}]##1", TR(item.label), item.drawable_id_max).c_str(), &item.drawable_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsDrawable(item, 0);
 					FiberPool::Push([id = t.first, item, this] {
@@ -68,7 +69,7 @@ namespace YimMenu
 			{
 				auto& item = t.second;
 				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} TEX [0,{}]##2", item.label, item.texture_id_max).c_str(), &item.texture_id))
+				if (ImGui::InputInt(std::format("{} {} [0,{}]##2", TR(item.label), TR("TEX"), item.texture_id_max).c_str(), &item.texture_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsTexture(item, 0);
 					FiberPool::Push([id = t.first, item, this] {
@@ -86,7 +87,7 @@ namespace YimMenu
 			{
 				auto& item = t.second;
 				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} [0,{}]##3", item.label, item.drawable_id_max).c_str(), &item.drawable_id))
+				if (ImGui::InputInt(std::format("{} [0,{}]##3", TR(item.label), item.drawable_id_max).c_str(), &item.drawable_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsDrawable(item, -1);
 					FiberPool::Push([id = t.first, item, this] {
@@ -106,7 +107,7 @@ namespace YimMenu
 			{
 				auto& item = t.second;
 				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} TEX [0,{}]##4", item.label, item.texture_id_max).c_str(), &item.texture_id))
+				if (ImGui::InputInt(std::format("{} {} [0,{}]##4", TR(item.label), TR("TEX"), item.texture_id_max).c_str(), &item.texture_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsTexture(item, -1);
 					FiberPool::Push([id = t.first, item, this] {
@@ -123,9 +124,9 @@ namespace YimMenu
 			{
 				// folders
 				ImGui::SetNextItemWidth(300.f);
-				if (ImGui::BeginCombo("", folder.empty() ? "Root" : folder.c_str()))
+				if (ImGui::BeginCombo("", folder.empty() ? TR("Root") : folder.c_str()))
 				{
-					if (ImGui::Selectable("Root", folder == ""))
+					if (ImGui::Selectable(TR("Root"), folder == ""))
 					{
 						folder.clear();
 						FiberPool::Push([this] {
@@ -148,7 +149,7 @@ namespace YimMenu
 				// files
 				static std::string search;
 				ImGui::SetNextItemWidth(300);
-				if (ImGui::InputTextWithHint("###outfitname", "Search", &search))
+				if (ImGui::InputTextWithHint("###outfitname", TR("Search"), &search))
 					std::transform(search.begin(), search.end(), search.begin(), tolower);
 				if (ImGui::BeginListBox("##saved_outfits", ImVec2(300, 300)))
 				{
@@ -171,7 +172,7 @@ namespace YimMenu
 
 		void RenderSaveButton(bool saveToNewFolder)
 		{
-			if (ImGui::Button("Save Outfit"))
+			if (ImGui::Button(TR("Save Outfit")))
 				FiberPool::Push([saveToNewFolder, this] {
 					std::string fileName = TrimString(outfitName);
 					strcpy(outfitName, "");
@@ -198,15 +199,15 @@ namespace YimMenu
 		{
 			ImGui::BeginGroup();
 			{
-				if (ImGui::Button("Refresh list"))
+				if (ImGui::Button(TR("Refresh list")))
 					FiberPool::Push([this] {
 						Outfit::OutfitEditor::RefreshList(folder, folders, files);
 					});
 				ImGui::Spacing();
 				static bool applyHair = false;
-				ImGui::Checkbox("Apply hair", &applyHair);
+				ImGui::Checkbox(TR("Apply hair"), &applyHair);
 				ImGui::Spacing();
-				if (ImGui::Button("Apply Selected Outfit"))
+				if (ImGui::Button(TR("Apply Selected Outfit")))
 					FiberPool::Push([this] {
 						Outfit::OutfitEditor::ApplyOutfitFromJson(folder, file, applyHair);
 						applyHair = false; // reset everytime
@@ -216,14 +217,14 @@ namespace YimMenu
 				ImGui::Spacing();
 
 				// save outfit
-				ImGui::Text("Outfit Name");
+				ImGui::TextUnformatted(TR("Outfit Name"));
 				ImGui::SameLine();
 				ImGui::SetNextItemWidth(250);
 				ImGui::InputText("##filename", outfitName, IM_ARRAYSIZE(outfitName));
 
 				if (folder.empty())
 				{
-					ImGui::Text("Folder Name");
+					ImGui::TextUnformatted(TR("Folder Name"));
 					ImGui::SameLine();
 					ImGui::SetNextItemWidth(250);
 					ImGui::InputText("##foldername", newFolder, IM_ARRAYSIZE(newFolder));
@@ -242,12 +243,12 @@ namespace YimMenu
 		auto category = std::make_shared<Category>("Outfit Editor");
 
 		category->AddItem(std::make_shared<ImGuiItem>([] {
-			if (ImGui::Button("Refresh Stats"))
+			if (ImGui::Button(TR("Refresh Stats")))
 				FiberPool::Push([] {
 					editor.RefreshStats();
 				});
 			ImGui::SameLine();
-			if (ImGui::Button("Randomize Outfit"))
+			if (ImGui::Button(TR("Randomize Outfit")))
 				FiberPool::Push([] {
 					Self::GetPed().RandomizeOutfit2();
 				});

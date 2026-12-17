@@ -18,70 +18,35 @@ namespace YimMenu
 	{
 		if (!m_Command)
 		{
-			ImGui::Text("Unknown list!");
+			ImGui::TextUnformatted(TR("Unknown list!"));
 			return;
 		}
 
-		int current_val = m_Command->GetState();
-		auto& list = m_Command->GetList();
-		const char* largest_string = "";
-		std::size_t largest_string_len = 0;
-
-		if (!m_SelectedItem.has_value() || !m_ItemWidth.has_value())
+		const int current = m_Command->GetState();
+		const auto& list = m_Command->GetList();
+		const auto& name = m_Command->GetName();
+		const char* preview = "";
+		float width = 0.0f;
+		for (const auto& [value, text] : list)
 		{
-			for (auto& item : list)
-			{
-				if (item.first == current_val)
-				{
-					m_SelectedItem = item.second;
-				}
-
-				int length = static_cast<int>(strlen(item.second));
-				if (length > largest_string_len)
-				{
-					largest_string = item.second;
-					largest_string_len = length;
-				}
-			}
-
-			if (!m_SelectedItem.has_value())
-				m_SelectedItem = "";
-
-			auto size = ImGui::CalcTextSize(largest_string);
-			m_ItemWidth = static_cast<int>(size.x + 44.0f);
-		}
-		else
-		{
-			// Keep preview synced if state changed elsewhere (e.g. from global search or settings load)
-			for (auto& item : list)
-			{
-				if (item.first == current_val)
-				{
-					m_SelectedItem = item.second;
-					break;
-				}
-			}
+			const char* option = Localization::ListOption(name, text);
+			if (value == current)
+				preview = option;
+			width = std::max(width, ImGui::CalcTextSize(option).x);
 		}
 
-		ImGui::SetNextItemWidth(static_cast<float>(m_ItemWidth.value()));
-		const std::string rawLabel = m_LabelOverride.value_or(m_Command->GetLabel());
-		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
-		if (ImGui::BeginCombo(displayLabel.c_str(), m_SelectedItem.value().c_str()))
+		ImGui::SetNextItemWidth(width + ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().FramePadding.x);
+		const auto displayLabel = Localization::TrWithId(m_LabelOverride.value_or(m_Command->GetLabel()), name);
+		if (ImGui::BeginCombo(displayLabel.c_str(), preview))
 		{
-			for (auto& el : list)
+			for (const auto& [value, text] : list)
 			{
-				if (ImGui::Selectable(el.second, el.first == current_val))
-				{
-					current_val = el.first;
-					m_Command->SetState(el.first);
-					m_SelectedItem = el.second;
-				}
-
-				if (el.first == current_val)
-				{
-					m_SelectedItem = el.second;
+				ImGui::PushID(value);
+				if (ImGui::Selectable(Localization::ListOption(name, text), value == current))
+					m_Command->SetState(value);
+				if (value == current)
 					ImGui::SetItemDefaultFocus();
-				}
+				ImGui::PopID();
 			}
 			ImGui::EndCombo();
 		}

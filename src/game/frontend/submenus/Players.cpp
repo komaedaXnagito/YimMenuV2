@@ -4,6 +4,7 @@
 #include "Player/Toxic.hpp"
 #include "Player/Troll.hpp"
 #include "Player/Kick.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/widgets/imgui_colors.h"
 #include "game/backend/PlayerData.hpp"
 #include "game/backend/Players.hpp"
@@ -88,7 +89,7 @@ namespace YimMenu::Submenus
 				{
 					ImGui::SameLine();
 					ImGui::PushStyleColor(ImGuiCol_Text, tag.Color);
-					ImGui::Text("%s", ("[" + tag.Name + "]").c_str());
+					ImGui::Text("[%s]", TR(tag.Name));
 					ImGui::PopStyleColor();
 					ImGui::GetStyle().ItemSpacing.x = 1;
 				}
@@ -99,7 +100,7 @@ namespace YimMenu::Submenus
 		}
 		else
 		{
-			if (ImGui::BeginCombo("Players", YimMenu::Players::GetSelected().GetName()))
+			if (ImGui::BeginCombo(TR("Players"), YimMenu::Players::GetSelected().GetName()))
 			{
 				for (auto& [id, player] : sortedPlayers)
 				{

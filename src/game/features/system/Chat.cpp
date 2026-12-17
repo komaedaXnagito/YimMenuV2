@@ -1,6 +1,7 @@
 #include "core/backend/ScriptMgr.hpp"
 #include "core/commands/Command.hpp"
 #include "core/frontend/Notifications.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/widgets/imgui_colors.h"
 #include "game/backend/Players.hpp"
 #include "game/backend/Self.hpp"
@@ -57,7 +58,7 @@ namespace YimMenu::Features
 					return;
 
 				char buffer[256]{};
-				if (ShowTextBox("Enter Message", buffer, sizeof(buffer)))
+				if (ShowTextBox(TR("Enter Message"), buffer, sizeof(buffer)))
 				{
 					// well, chat is pretty much dead anyway so hardcoded GUIDs should be fine
 					// {A88961C7-B4C8-4A16-A648-AC2D8C9300DB}
