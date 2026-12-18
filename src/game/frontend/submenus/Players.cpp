@@ -10,12 +10,24 @@
 #include "game/backend/Players.hpp"
 #include "game/frontend/items/Items.hpp"
 
+#include <algorithm>
+#include <cfloat>
+#include <format>
+
 namespace YimMenu::Submenus
 {
 	struct Tag
 	{
-		std::string Name;
+		std::string Label;
 		ImVec4 Color;
+		float Width;
+
+		Tag(const char* name, ImVec4 color) :
+		    Label(std::format("[{}]", TR(name))),
+		    Color(color),
+		    Width(ImGui::CalcTextSize(Label.c_str()).x)
+		{
+		}
 	};
 
 	static std::vector<Tag> GetPlayerTags(YimMenu::Player player)
@@ -37,80 +49,96 @@ namespace YimMenu::Submenus
 		return tags;
 	}
 
-	static void DrawPlayerList(bool external = true, float offset = 15.0f)
+	struct PlayerRow
 	{
-		struct ComparePlayerNames
+		uint8_t Id;
+		Player Handle;
+		std::string Name;
+		std::vector<Tag> Tags;
+		float NameWidth = ImGui::CalcTextSize(Name.c_str()).x;
+	};
+
+	static void DrawPlayerRows(const std::vector<PlayerRow>& rows)
+	{
+		BoolCommandItem("spectate"_J).Draw();
+		const float available = ImGui::GetContentRegionAvail().x;
+		for (const auto& row : rows)
 		{
-			bool operator()(YimMenu::Player a, YimMenu::Player b) const
+			ImGui::PushID(row.Id);
+			if (ImGui::Selectable(row.Name.c_str(), YimMenu::Players::GetSelected() == row.Handle))
+				YimMenu::Players::SetSelected(row.Id);
+			ImGui::PopID();
+
+			float used = row.NameWidth;
+			float gap = ImGui::GetStyle().ItemSpacing.x;
+			for (const auto& tag : row.Tags)
 			{
-				std::string nameA = a.GetName();
-				std::string nameB = b.GetName();
-				return nameA < nameB;
+				if (used + gap + tag.Width <= available)
+				{
+					ImGui::SameLine(0.0f, gap);
+					used += gap;
+				}
+				else
+				{
+					used = 0.0f;
+				}
+				ImGui::TextColored(tag.Color, "%s", tag.Label.c_str());
+				used += tag.Width;
+				gap = 1.0f;
 			}
-		};
+		}
+	}
 
-		std::map<uint8_t, Player, ComparePlayerNames> sortedPlayers(YimMenu::Players::GetPlayers().begin(),
-		    YimMenu::Players::GetPlayers().end());
-
-		if (external)
+	static void DrawPlayerList()
+	{
+		const auto& style = ImGui::GetStyle();
+		// Reserve the switch and its translated label at the current font size.
+		const float switchWidth = std::max(36.0f, 2.0f * ImGui::GetFrameHeight());
+		float required = switchWidth + style.ItemInnerSpacing.x + ImGui::CalcTextSize(TR("Spectate")).x;
+		float preferred = required;
+		const auto& players = YimMenu::Players::GetPlayers();
+		std::vector<PlayerRow> rows;
+		rows.reserve(players.size());
+		for (auto [id, player] : players)
 		{
-			ImGui::SetNextWindowPos(
-			    ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x + offset, ImGui::GetWindowPos().y));
-			ImGui::SetNextWindowSize(ImVec2(215, ImGui::GetWindowSize().y));
-			ImGui::Begin("Player List", nullptr, ImGuiWindowFlags_NoDecoration);
-
-			BoolCommandItem("spectate"_J).Draw();
-			for (auto& [id, player] : sortedPlayers)
+			const auto& row = rows.emplace_back(id, player, player.GetName(), GetPlayerTags(player));
+			required = std::max(required, row.NameWidth);
+			float width = row.NameWidth;
+			float gap = style.ItemSpacing.x;
+			for (const auto& tag : row.Tags)
 			{
-				std::string display_name = player.GetName();
-
-				ImGui::PushID(id);
-				if (ImGui::Selectable(display_name.c_str(), (YimMenu::Players::GetSelected() == player)))
-				{
-					YimMenu::Players::SetSelected(id);
-				}
-				ImGui::PopID();
-
-#if 0
-				if (player.IsModder() && ImGui::IsItemHovered())
-				{
-					ImGui::BeginTooltip();
-					for (auto detection : player.GetData().m_Detections)
-						ImGui::BulletText("%s", g_PlayerDatabase->ConvertDetectionToDescription(detection).c_str());
-					ImGui::EndTooltip();
-				}
-#endif
-
-				auto tags = GetPlayerTags(player);
-
-				auto old_item_spacing = ImGui::GetStyle().ItemSpacing.x;
-
-				for (auto& tag : tags)
-				{
-					ImGui::SameLine();
-					ImGui::PushStyleColor(ImGuiCol_Text, tag.Color);
-					ImGui::Text("[%s]", TR(tag.Name));
-					ImGui::PopStyleColor();
-					ImGui::GetStyle().ItemSpacing.x = 1;
-				}
-
-				ImGui::GetStyle().ItemSpacing.x = old_item_spacing;
+				width += gap + tag.Width;
+				gap = 1.0f;
 			}
+			preferred = std::max(preferred, width);
+		}
+		std::ranges::sort(rows, {}, &PlayerRow::Name);
+
+		const auto pos = ImGui::GetWindowPos();
+		const auto size = ImGui::GetWindowSize();
+		const auto* viewport = ImGui::GetMainViewport();
+		const float x = pos.x + size.x + std::max(15.0f, style.WindowPadding.x + style.WindowBorderSize);
+		const float room = viewport->WorkPos.x + viewport->WorkSize.x - x;
+		const float padding = 2.0f * (style.WindowPadding.x + style.WindowBorderSize) + style.ScrollbarSize;
+		if (room >= required + padding)
+		{
+			const float width = std::min(room, std::max(215.0f, preferred + padding));
+			ImGui::SetNextWindowPos(ImVec2(x, pos.y));
+			ImGui::SetNextWindowSize(ImVec2(width, size.y));
+			constexpr auto flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove
+			    | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_HorizontalScrollbar;
+			if (ImGui::Begin("Player List", nullptr, flags))
+				DrawPlayerRows(rows);
 			ImGui::End();
 		}
 		else
 		{
-			if (ImGui::BeginCombo(TR("Players"), YimMenu::Players::GetSelected().GetName()))
-			{
-				for (auto& [id, player] : sortedPlayers)
-				{
-					if (ImGui::Selectable(player.GetName(), (YimMenu::Players::GetSelected() == player)))
-					{
-						YimMenu::Players::SetSelected(id);
-					}
-				}
-				ImGui::EndCombo();
-			}
+			// Keep the list in the options area when the main window is near the right edge.
+			const float maxHeight = std::max(2.0f * ImGui::GetFrameHeightWithSpacing(), size.y * 0.4f);
+			ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, maxHeight));
+			if (ImGui::BeginChild("##PlayerList", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_HorizontalScrollbar))
+				DrawPlayerRows(rows);
+			ImGui::EndChild();
 		}
 	}
 
