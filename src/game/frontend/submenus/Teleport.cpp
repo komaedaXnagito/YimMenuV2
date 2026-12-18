@@ -60,31 +60,38 @@ namespace YimMenu::Submenus
 
 		if (ImGui::Button(TR("Save Current Location"))) // Button widget still crashes
 		{
-			FiberPool::Push([=] {
-				if (newLocationName.empty())
+			FiberPool::Push([name = newLocationName, group = category] {
+				if (name.empty())
 				{
 					Notifications::Show("Custom Teleport", "Please enter a valid name", NotificationType::Warning);
 				}
-				else if (SavedLocations::GetSavedLocationByName(newLocationName))
+				else if (SavedLocations::GetSavedLocationByName(name))
 				{
-					Notifications::Show("Custom Teleport", Localization::Format("Location with name {} already exists", newLocationName));
+					Notifications::Show("Custom Teleport", Localization::Format("Location with name {} already exists", name));
 				}
 				else
 				{
+					auto ped = Self::GetPed();
+					if (!ped)
+						return;
 					SavedLocation teleportLocation;
-					Entity teleportEntity = Self::GetPed();
-					if (auto vehicle = Self::GetVehicle())
+					Entity teleportEntity = ped;
+					bool indoor = ped.HasInterior();
+					if (auto vehicle = ped.GetVehicle())
+					{
 						teleportEntity = vehicle;
+						indoor = indoor || vehicle.HasInterior();
+					}
 
 					auto coords = teleportEntity.GetPosition();
-					teleportLocation.name = newLocationName;
+					teleportLocation.name = name;
 					teleportLocation.x = coords.x;
 					teleportLocation.y = coords.y;
 					teleportLocation.z = coords.z;
 					teleportLocation.yaw = teleportEntity.GetHeading();
-					teleportLocation.pitch = 0.0f; // why do we need pitch and roll anyway?
-					teleportLocation.roll = 0.0f;
-					SavedLocations::SaveNewLocation(category, teleportLocation);
+					teleportLocation.space = indoor ? LocationSpace::Indoor : LocationSpace::Outdoor;
+					if (!SavedLocations::SaveNewLocation(group, teleportLocation))
+						Notifications::Show("Custom Teleport", "Could not save the location to disk.", NotificationType::Error);
 				}
 			});
 		};
@@ -140,15 +147,9 @@ namespace YimMenu::Submenus
 						{
 							locationToDelete = l;
 						}
-						else
+						else if (ImGui::IsMouseDoubleClicked(0))
 						{
-							if (ImGui::IsMouseDoubleClicked(0))
-							{
-								FiberPool::Push([l] {
-									rage::fvector3 l_ = {l.x, l.y, l.z};
-									Self::GetPed().TeleportTo(l_);
-								});
-							}
+							Features::TeleportToSavedLocation(l);
 						}
 					}
 
@@ -157,6 +158,8 @@ namespace YimMenu::Submenus
 						ImGui::BeginTooltip();
 						if (l.name.length() > 27)
 							ImGui::Text("%s", l.name.data());
+						if (l.space == LocationSpace::Indoor)
+							ImGui::TextUnformatted(TR("Indoor location"));
 						ImGui::Text(TR("Distance: %f"), GetDistanceFromLocation(l));
 						ImGui::EndTooltip();
 					}

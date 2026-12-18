@@ -2,14 +2,28 @@
 
 namespace YimMenu
 {
+	enum class LocationSpace
+	{
+		Unknown, // Older records contain only coordinates and rotation.
+		Outdoor,
+		Indoor
+	};
+
+	NLOHMANN_JSON_SERIALIZE_ENUM(LocationSpace, {
+	    {LocationSpace::Unknown, "unknown"},
+	    {LocationSpace::Outdoor, "outdoor"},
+	    {LocationSpace::Indoor, "indoor"},
+	})
+
 	struct SavedLocation
 	{
 		std::string name;
-		float x, y, z;
+		float x = 0.0f, y = 0.0f, z = 0.0f;
 		float yaw = 0.0f, pitch = 0.0f, roll = 0.0f;
+		LocationSpace space = LocationSpace::Unknown;
 	};
 
-	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SavedLocation, name, x, y, z, yaw, pitch, roll);
+	NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SavedLocation, name, x, y, z, yaw, pitch, roll, space);
 
 	class SavedLocations
 	{

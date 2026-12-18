@@ -1,11 +1,15 @@
 #include "PresetLocations.hpp"
 
 #include "core/backend/FiberPool.hpp"
+#include "core/backend/ScriptMgr.hpp"
 #include "core/commands/Command.hpp"
 #include "core/frontend/Notifications.hpp"
 #include "core/frontend/manager/Localization.hpp"
+#include "game/backend/SavedLocations.hpp"
 #include "game/backend/Self.hpp"
 #include "game/gta/Natives.hpp"
+
+#include <chrono>
 
 namespace YimMenu::Features
 {
@@ -107,6 +111,118 @@ namespace YimMenu::Features
 				return;
 			STREAMING::REQUEST_COLLISION_AT_COORD(coords.x, coords.y, coords.z);
 			Self::GetPed().TeleportTo(coords);
+		});
+	}
+
+	namespace
+	{
+		// Probe only the floor immediately below the saved position. A ground
+		// lookup from above the map would also find roofs and streets overhead.
+		bool HasFloor(const SavedLocation& dest)
+		{
+			constexpr int worldAndObjects = 1 | 16;
+			constexpr int ignoreNonColliding = 4;
+			const int probe = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(
+			    dest.x, dest.y, dest.z + 0.15f, dest.x, dest.y, dest.z - 2.0f, worldAndObjects, 0, ignoreNonColliding);
+			BOOL hit{};
+			Vector3 point{}, normal{};
+			int entity{};
+			return probe && SHAPETEST::GET_SHAPE_TEST_RESULT(probe, &hit, &point, &normal, &entity) == 2
+			    && hit && normal.z > 0.5f && point.z <= dest.z + 0.1f;
+		}
+
+		struct DestinationStream
+		{
+			bool started = false;
+			Interior pinned = 0;
+
+			~DestinationStream()
+			{
+				if (started)
+					STREAMING::NEW_LOAD_SCENE_STOP();
+				if (pinned && INTERIOR::IS_VALID_INTERIOR(pinned))
+					INTERIOR::UNPIN_INTERIOR(pinned);
+			}
+
+			bool Ready(const SavedLocation& dest)
+			{
+				STREAMING::REQUEST_COLLISION_AT_COORD(dest.x, dest.y, dest.z);
+				// Resolve handles in the current world, never restore an ID from a previous session.
+				Interior interior = INTERIOR::GET_INTERIOR_AT_COORDS(dest.x, dest.y, dest.z);
+				if (!interior)
+					interior = INTERIOR::GET_INTERIOR_FROM_COLLISION(dest.x, dest.y, dest.z);
+
+				if (interior)
+				{
+					if (!INTERIOR::IS_VALID_INTERIOR(interior) || INTERIOR::IS_INTERIOR_DISABLED(interior)
+					    || INTERIOR::IS_INTERIOR_CAPPED(interior))
+						return false;
+					if (!INTERIOR::IS_INTERIOR_READY(interior))
+					{
+						if (!pinned)
+						{
+							INTERIOR::PIN_INTERIOR_IN_MEMORY(interior);
+							pinned = interior;
+						}
+						return false;
+					}
+				}
+				else if (dest.space == LocationSpace::Indoor || pinned)
+				{
+					return false;
+				}
+
+				return (!started || STREAMING::IS_NEW_LOAD_SCENE_LOADED()) && HasFloor(dest);
+			}
+		};
+	}
+
+	void TeleportToSavedLocation(const SavedLocation& location)
+	{
+		// Explicit outdoor saves may be in the air or on water. Older saves
+		// have no space marker and need the same floor check as indoor saves.
+		if (location.space == LocationSpace::Outdoor)
+			return TeleportToPreset({location.x, location.y, location.z});
+
+		FiberPool::Push([location] {
+			auto ped = Self::GetPed();
+			if (!ped || ped.IsDead() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS())
+				return;
+			if (STREAMING::IS_NEW_LOAD_SCENE_ACTIVE())
+			{
+				Notifications::Show("Custom Teleport", "Another scene is loading. Try again shortly.", NotificationType::Warning);
+				return;
+			}
+
+			const int handle = ped.GetHandle();
+			const int vehicle = PED::GET_VEHICLE_PED_IS_IN(handle, false);
+			DestinationStream stream;
+			stream.started = STREAMING::NEW_LOAD_SCENE_START_SPHERE(location.x, location.y, location.z, 40.0f, 0);
+			const auto deadline = std::chrono::steady_clock::now() + 5s;
+			while (!stream.Ready(location))
+			{
+				if (std::chrono::steady_clock::now() >= deadline)
+				{
+					Notifications::Show("Custom Teleport", "No floor loaded at the saved position. For mission interiors, enter normally first.", NotificationType::Warning);
+					return;
+				}
+				ScriptMgr::Yield(50ms);
+				if (PLAYER::PLAYER_PED_ID() != handle || !ped || ped.IsDead() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()
+				    || PED::GET_VEHICLE_PED_IS_IN(handle, false) != vehicle)
+					return;
+			}
+
+			ped.TeleportTo({location.x, location.y, location.z});
+			// Keep the scene available until streaming follows the player.
+			for (int i = 0; i < 20; ++i)
+			{
+				ScriptMgr::Yield(50ms);
+				if (PLAYER::PLAYER_PED_ID() != handle || !ped)
+					break;
+				if (ENTITY::HAS_COLLISION_LOADED_AROUND_ENTITY(handle)
+				    && (!stream.pinned || INTERIOR::GET_INTERIOR_FROM_ENTITY(handle) == stream.pinned))
+					break;
+			}
 		});
 	}
 

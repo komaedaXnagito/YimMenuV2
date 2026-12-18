@@ -55,22 +55,20 @@ namespace YimMenu
 
 	bool SavedLocations::SaveNewLocationImpl(const std::string& category, SavedLocation t)
 	{
-		const auto& pair = m_AllSavedLocations.insert({category, {t}});
-		if (!pair.second)
-		{
-			pair.first->second.push_back(t);
-		}
+		nlohmann::json j = m_AllSavedLocations;
+		j[category].push_back(t);
+		const auto contents = j.dump(4);
 
-		auto path = GetSavedLocationsFilePath();
-
-		std::ofstream fileOut(path, std::ofstream::trunc | std::ofstream::binary);
+		std::ofstream fileOut(GetSavedLocationsFilePath(), std::ofstream::trunc | std::ofstream::binary);
 		if (!fileOut.is_open())
 			return false;
 
-		nlohmann::json j = m_AllSavedLocations;
-		fileOut << j.dump(4);
+		fileOut << contents;
 		fileOut.close();
+		if (!fileOut)
+			return false;
 
+		m_AllSavedLocations[category].push_back(std::move(t));
 		return true;
 	}
 
@@ -104,7 +102,7 @@ namespace YimMenu
 
 	SavedLocation* SavedLocations::GetSavedLocationByNameImpl(std::string name)
 	{
-		for (auto& loc : SavedLocationsFilteredList())
+		for (auto& loc : m_AllSavedLocations | std::views::values | std::views::join)
 			if (loc.name == name)
 				return &loc;
 

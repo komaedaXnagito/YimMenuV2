@@ -6,6 +6,11 @@
 #include <string_view>
 #include <vector>
 
+namespace YimMenu
+{
+	struct SavedLocation;
+}
+
 namespace YimMenu::Features
 {
 	struct PresetLocation
@@ -28,5 +33,6 @@ namespace YimMenu::Features
 	const std::vector<OwnedPropertyBlip>& GetOwnedPropertyBlips();
 
 	void TeleportToPreset(const rage::fvector3& coords);
+	void TeleportToSavedLocation(const SavedLocation& location);
 	void TeleportToOwnedProperty(BlipSprite sprite, std::string_view nameEn, std::string_view nameZh);
 }
