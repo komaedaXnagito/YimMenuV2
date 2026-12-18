@@ -4,6 +4,7 @@
 #include "common.hpp"
 #include "core/commands/BoolCommand.hpp"
 #include "core/commands/ColorCommand.hpp"
+#include "core/commands/LoopedCommand.hpp"
 #include "core/util/Math.hpp"
 #include "game/backend/Players.hpp"
 #include "game/backend/Self.hpp"
@@ -12,6 +13,10 @@
 #include "game/gta/Scripts.hpp"
 #include "game/gta/invoker/Invoker.hpp"
 #include "game/gta/Natives.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <mutex>
 
 namespace
 {
@@ -84,15 +89,128 @@ namespace YimMenu
 	static ImVec4 Blue = ImVec4(0.36f, 0.71f, 0.89f, 1.f);
 	static ImVec4 White = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 
-	// We want worldToScreen to return a bool since it will write {0.f, 0.f} to the screen vector if the entity is off-screen, messing up our draws
-	static auto worldToScreen = [](rage::fvector3 coords) -> std::optional<ImVec2> {
+	static std::optional<ImVec2> Project(rage::fvector3 coords)
+	{
 		float screen_x{}, screen_y{};
-		if (!GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(coords.x, coords.y, coords.z, &screen_x, &screen_y))
+		if (!GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(coords.x, coords.y, coords.z, &screen_x, &screen_y)
+		    || !std::isfinite(screen_x) || !std::isfinite(screen_y))
 			return std::nullopt;
+		return ImVec2{screen_x, screen_y};
+	}
 
-		// Instead of returning a zero vector if the bool is false, we will return a nullopt
-		return ImVec2{screen_x * (*Pointers.ScreenResX), screen_y * (*Pointers.ScreenResY)};
+	static std::optional<ImVec2> worldToScreen(rage::fvector3 coords)
+	{
+		if (auto point = Project(coords))
+			return ImVec2{point->x * *Pointers.ScreenResX, point->y * *Pointers.ScreenResY};
+		return std::nullopt;
+	}
+
+	class HostilePedESP : public LoopedCommand
+	{
+		struct Marker
+		{
+			ImVec2 Min, Max;
+			float Distance;
+		};
+
+		// Sample entities on the game thread. Only screen coordinates and
+		// distances cross into the renderer, never live ped handles.
+		std::mutex m_Mutex;
+		std::vector<Marker> m_Next, m_Visible;
+
+		static bool IsHostile(int ped, int self)
+		{
+			// Ped::IsEnemy also accepts neutral relationships. Only consider
+			// this NPC's attitude or combat against the local character.
+			constexpr int hate = 5;
+			return ped && ped != self && ENTITY::DOES_ENTITY_EXIST(ped) && !PED::IS_PED_A_PLAYER(ped) && PED::IS_PED_HUMAN(ped)
+			    && !PED::IS_PED_DEAD_OR_DYING(ped, true)
+			    && (PED::GET_RELATIONSHIP_BETWEEN_PEDS(ped, self) == hate || PED::IS_PED_IN_COMBAT(ped, self));
+		}
+
+		void OnTick() override
+		{
+			m_Next.clear();
+			auto self = Self::GetPed();
+			if (self && !self.IsDead() && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()
+			    && !CUTSCENE::IS_CUTSCENE_ACTIVE() && !HUD::IS_PAUSE_MENU_ACTIVE() && GetPedPool())
+			{
+				const int handle = self.GetHandle();
+				const auto origin = self.GetPosition();
+				for (Ped ped : Pools::GetPeds())
+				{
+					if (!IsHostile(ped.GetHandle(), handle))
+						continue;
+
+					const auto torso = Project(ped.GetBonePosition(torsoBone));
+					if (!torso || torso->x < 0.0f || torso->x > 1.0f || torso->y < 0.0f || torso->y > 1.0f)
+						continue;
+
+					Marker marker{*torso, *torso, origin.GetDistance(ped.GetPosition())};
+					for (int bone : {headBone, leftShoulderBone, rightShoulderBone, leftFootBone, rightFootBone})
+					{
+						if (auto point = Project(ped.GetBonePosition(bone)))
+						{
+							marker.Min.x = std::min(marker.Min.x, point->x);
+							marker.Min.y = std::min(marker.Min.y, point->y);
+							marker.Max.x = std::max(marker.Max.x, point->x);
+							marker.Max.y = std::max(marker.Max.y, point->y);
+						}
+					}
+					if (marker.Max.y > marker.Min.y && std::isfinite(marker.Distance))
+						m_Next.push_back(marker);
+				}
+			}
+			std::lock_guard lock(m_Mutex);
+			m_Visible.swap(m_Next);
+		}
+
+		void OnDisable() override
+		{
+			std::lock_guard lock(m_Mutex);
+			m_Visible.clear();
+		}
+
+	public:
+		using LoopedCommand::LoopedCommand;
+
+		void Draw(ImDrawList* drawList)
+		{
+			const auto* viewport = ImGui::GetMainViewport();
+			const auto size = viewport->Size;
+			if (size.x <= 0.0f || size.y <= 0.0f)
+				return;
+			const float scale = std::clamp(size.y / 1080.0f, 1.0f, 2.5f);
+			const auto offset = viewport->Pos;
+			std::lock_guard lock(m_Mutex);
+			if (m_Visible.empty())
+				return;
+
+			ImGui::PushFont(ImGui::GetFont(), std::round(16.0f * scale));
+			for (const auto& marker : m_Visible)
+			{
+				const float height = (marker.Max.y - marker.Min.y) * size.y;
+				const float center = (marker.Max.x + marker.Min.x) * size.x * 0.5f;
+				const float halfWidth = std::max({5.0f * scale, height * 0.21f, (marker.Max.x - marker.Min.x) * size.x * 0.65f});
+				const float margin = std::max(2.0f * scale, height * 0.09f);
+				const ImVec2 topLeft{offset.x + center - halfWidth, offset.y + marker.Min.y * size.y - margin};
+				const ImVec2 bottomRight{offset.x + center + halfWidth, offset.y + marker.Max.y * size.y + margin};
+				drawList->AddRect(topLeft, bottomRight, IM_COL32(0, 0, 0, 185), 0.0f, 0, 3.5f * scale);
+				drawList->AddRect(topLeft, bottomRight, IM_COL32(255, 74, 66, 255), 0.0f, 0, 1.5f * scale);
+
+				const auto label = std::format("{:.0f} m", marker.Distance);
+				const auto text = ImGui::CalcTextSize(label.c_str());
+				const float pad = 2.0f * scale;
+				const float x = offset.x + std::clamp(center - text.x * 0.5f, pad, std::max(pad, size.x - text.x - pad));
+				const float y = std::max(offset.y + pad, topLeft.y - text.y - 3.0f * pad);
+				drawList->AddRectFilled({x - pad, y - pad}, {x + text.x + pad, y + text.y + pad}, IM_COL32(12, 12, 16, 210), pad);
+				drawList->AddText({x, y}, IM_COL32_WHITE, label.c_str());
+			}
+			ImGui::PopFont();
+		}
 	};
+
+	static HostilePedESP _HostilePedESP{"esphostilepeds", "Hostile NPC ESP", "Show red boxes and distances for living hostile NPCs through walls. Overrides regular NPC markers while enabled."};
 
 	void DrawSkeleton(Ped ped, ImDrawList* drawList, ImColor color)
 	{
@@ -330,6 +448,14 @@ namespace YimMenu
 		if (!NativeInvoker::AreHandlersCached() || CAMERA::IS_SCREEN_FADED_OUT() || HUD::IS_WARNING_MESSAGE_ACTIVE() || HUD::IS_PAUSE_MENU_ACTIVE() || NETWORK::NETWORK_IS_IN_MP_CUTSCENE())
 			return;
 
+		const bool hostileOnly = _HostilePedESP.GetState();
+		if (hostileOnly)
+			_HostilePedESP.Draw(ImGui::GetBackgroundDrawList());
+
+		const bool drawPeds = !hostileOnly && Features::_ESPDrawPeds.GetState();
+		if (!drawPeds && !Features::_ESPDrawPlayers.GetState() && !Features::_ESPDrawObjects.GetState())
+			return;
+
 		const auto originalFontSize = ImGui::GetFont()->Scale;
 		auto* currentFont = ImGui::GetFont();
 		currentFont->Scale *= 1.2;
@@ -347,7 +473,7 @@ namespace YimMenu
 						DrawPlayer(player, drawList);
 					}
 				}
-				if (Features::_ESPDrawPeds.GetState() && GetPedPool())
+				if (drawPeds && GetPedPool())
 				{
 					for (Ped ped : Pools::GetPeds())
 					{

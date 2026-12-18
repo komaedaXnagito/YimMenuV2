@@ -172,6 +172,7 @@
 {"Changes the color of the skeleton ESP for players", "更改玩家骨骼的显示颜色"},
 
 {"Should the ESP draw peds?", "显示 NPC 标记"},
+{"Show red boxes and distances for living hostile NPCs through walls. Overrides regular NPC markers while enabled.", "隔墙显示存活敌对 NPC 的红色方框和距离。开启时暂时隐藏普通 NPC 标记。"},
 {"Should the ESP draw dead peds?", "显示已死亡的 NPC"},
 {"Should the ESP draw ped models?", "显示 NPC 模型"},
 {"Should the ESP draw network info?", "显示网络信息"},

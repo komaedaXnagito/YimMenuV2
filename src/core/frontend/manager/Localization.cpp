@@ -503,6 +503,7 @@ namespace YimMenu
 				{"Player Skeleton", "玩家骨骼"},
 				{"Show Player Skeleton", "显示玩家骨骼"},
 				{"Draw Peds", "开启 NPC 透视"},
+				{"Hostile NPC ESP", "敌对 NPC 透视"},
 				{"Draw Dead Peds", "显示已死亡 NPC"},
 				{"Ped Hashes", "NPC 模型哈希"},
 				{"Show Ped Model", "显示 NPC 模型"},
