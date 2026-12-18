@@ -22,6 +22,9 @@ namespace YimMenu::Features
 
 		static bool CanAssist()
 		{
+			const int ped = StoryWeapon::ActiveStoryPed();
+			if (!ped)
+				return false;
 			if (StoryWeapon::OnFoot(ped))
 				return true;
 
