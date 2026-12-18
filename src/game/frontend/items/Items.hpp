@@ -221,7 +221,7 @@ namespace YimMenu
 	class TabBarItem : public UIItem
 	{
 	public:
-		explicit TabBarItem(const std::string& id);
+		explicit TabBarItem(const std::string& id, ImGuiTabBarFlags flags = ImGuiTabBarFlags_None);
 		void Draw() override;
 
 		void AddItem(std::shared_ptr<TabItem>&& tab)
@@ -231,6 +231,7 @@ namespace YimMenu
 
 	private:
 		std::string m_Id;
+		ImGuiTabBarFlags m_Flags;
 		std::vector<std::shared_ptr<TabItem>> m_Tabs;
 	};
 
