@@ -1,4 +1,6 @@
 #include "core/commands/ListCommand.hpp"
+#include "core/frontend/Notifications.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/backend/Self.hpp"
 #include "game/gta/ScriptGlobal.hpp"
 #include "game/pointers/Pointers.hpp"
@@ -31,60 +33,70 @@ namespace YimMenu::Features
 
 	class ClaimSafeEarnings : public Command
 	{
-		using Command::Command;
+		bool m_All;
 
-		virtual void OnCall() override
+		void OnCall() override
 		{
-			if (!*Pointers.IsSessionStarted)
+			if (!Pointers.IsSessionStarted || !*Pointers.IsSessionStarted)
+			{
+				Notifications::Show("Businesses", "Please join GTA Online.", NotificationType::Warning);
 				return;
+			}
 
-			switch (static_cast<eAppVinewoodMenuSafe>(_SelectedBusiness.GetState()))
+			const int player = Self::GetPlayer().GetId();
+			if (player < 0 || player >= 32)
 			{
-			case eAppVinewoodMenuSafe::NIGHTCLUB:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.NightclubData.SafeCashValue > 0)
-					*ScriptGlobal(2708943).As<BOOL*>() = TRUE;
-				break;
+				Notifications::Show("Businesses", "Business data is not ready. Try again shortly.", NotificationType::Warning);
+				return;
 			}
-			case eAppVinewoodMenuSafe::ARCADE:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.ArcadeData.SafeCashValue > 0)
-					*ScriptGlobal(2708952).As<BOOL*>() = TRUE;
-				break;
-			}
-			case eAppVinewoodMenuSafe::AGENCY:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.FixerHQData.SafeCashValue > 0)
-					*ScriptGlobal(2708961).As<BOOL*>() = TRUE;
-				break;
-			}
-			case eAppVinewoodMenuSafe::SALVAGE_YARD:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.SalvageYardData.TotalEarnings > 0)
-					*ScriptGlobal(2708970).As<BOOL*>() = TRUE;
-				break;
-			}
-			case eAppVinewoodMenuSafe::BAIL_OFFICE:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.BailShopData.SafeCashValue > 0)
-					*ScriptGlobal(2708979).As<BOOL*>() = TRUE;
-				break;
-			}
-			case eAppVinewoodMenuSafe::GARMENT_FACTORY:
-			{
-				if (GPBD_FM::Get()->Entries[Self::GetPlayer().GetId()].PropertyData.HackerDenData.SafeCashValue > 0)
-					*ScriptGlobal(2708994).As<BOOL*>() = TRUE;
-				break;
-			}
-			case eAppVinewoodMenuSafe::HANDS_ON_CAR_WASH:
-			{
-				if (GPBD_FM_2::Get()->Entries[Self::GetPlayer().GetId()].SYVehSaleData.HOWCData.SafeCashValue > 0)
-					*ScriptGlobal(2709001).As<BOOL*>() = TRUE;
-				break;
-			}
-			}
+
+			const auto selected = static_cast<eAppVinewoodMenuSafe>(_SelectedBusiness.GetState());
+			auto* fm = GPBD_FM::Get();
+			auto* fm2 = GPBD_FM_2::Get();
+			const auto* properties = fm ? &fm->Entries[player].PropertyData : nullptr;
+			int requested = 0;
+			int unavailable = 0;
+			auto request = [&](eAppVinewoodMenuSafe business, const int* balance, ScriptGlobal flag) {
+				if (!m_All && business != selected)
+					return;
+				if (!balance || !flag.CanAccess())
+				{
+					++unavailable;
+					return;
+				}
+				auto& pending = flag.As<BOOL&>();
+				if (*balance > 0 && !pending)
+				{
+					pending = TRUE;
+					++requested;
+				}
+			};
+
+			using enum eAppVinewoodMenuSafe;
+			request(NIGHTCLUB, properties ? &properties->NightclubData.SafeCashValue : nullptr, 2708943);
+			request(ARCADE, properties ? &properties->ArcadeData.SafeCashValue : nullptr, 2708952);
+			request(AGENCY, properties ? &properties->FixerHQData.SafeCashValue : nullptr, 2708961);
+			request(SALVAGE_YARD, properties ? &properties->SalvageYardData.TotalEarnings : nullptr, 2708970);
+			request(BAIL_OFFICE, properties ? &properties->BailShopData.SafeCashValue : nullptr, 2708979);
+			request(GARMENT_FACTORY, properties ? &properties->HackerDenData.SafeCashValue : nullptr, 2708994);
+			request(HANDS_ON_CAR_WASH, fm2 ? &fm2->Entries[player].SYVehSaleData.HOWCData.SafeCashValue : nullptr, 2709001);
+
+			if (unavailable)
+				Notifications::Show("Businesses", Localization::Format("Safe claims requested: {}. Unavailable: {}.", requested, unavailable), NotificationType::Warning);
+			else if (m_All && requested)
+				Notifications::Show("Businesses", Localization::Format("Safe claims requested: {}.", requested));
+			else if (m_All)
+				Notifications::Show("Businesses", "No new safe earnings to claim.");
+		}
+
+	public:
+		ClaimSafeEarnings(const char* name, const char* label, const char* description, bool all) :
+		    Command(name, label, description),
+		    m_All(all)
+		{
 		}
 	};
 
-	static ClaimSafeEarnings _ClaimSafeEarnings{"claimsafeearnings", "Claim Safe Earnings", "Claims your safe earnings from the selected business."};
+	static ClaimSafeEarnings _ClaimSafeEarnings{"claimsafeearnings", "Claim Safe Earnings", "Claims your safe earnings from the selected business.", false};
+	static ClaimSafeEarnings _ClaimAllSafeEarnings{"claimallsafeearnings", "Claim All Safe Earnings", "Requests earnings from every non-empty business safe. Skips pending claims.", true};
 }

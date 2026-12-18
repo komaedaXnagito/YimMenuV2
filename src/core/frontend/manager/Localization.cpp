@@ -414,6 +414,7 @@ namespace YimMenu
 				{"Allow Gender Change", "允许更改角色性别"},
 				{"Business", "选择产业"},
 				{"Claim Safe Earnings", "领取保险箱收益"},
+				{"Claim All Safe Earnings", "一键领取全部保险箱收益"},
 				{"Manipulate Rig Slot Machines", "必中老虎机大奖"},
 				{"Select Heist", "选择抢劫任务"},
 				{"Player 1", "玩家 1 分红"},
