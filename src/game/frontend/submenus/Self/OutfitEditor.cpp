@@ -9,6 +9,9 @@
 #include "core/util/Strings.hpp"
 #include "misc/cpp/imgui_stdlib.h"
 
+#include <algorithm>
+#include <cfloat>
+
 namespace YimMenu
 {
 	class OutfitEditorMenu
@@ -18,6 +21,27 @@ namespace YimMenu
 		std::vector<std::string> folders{}, files{};
 		std::string folder{}, file{};
 		char outfitName[64]{}, newFolder[50]{};
+
+		static bool DrawVariation(const std::string& label, int* value)
+		{
+			const auto& style = ImGui::GetStyle();
+			const float width = ImGui::CalcTextSize("0000").x + 2.0f * (ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + style.FramePadding.x);
+			const auto visibleEnd = label.c_str() + std::min(label.size(), label.find("##"));
+			if (width + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label.c_str(), visibleEnd).x <= ImGui::GetContentRegionAvail().x)
+			{
+				ImGui::SetNextItemWidth(width);
+				return ImGui::InputInt(label.c_str(), value);
+			}
+
+			ImGui::PushTextWrapPos(0.0f);
+			ImGui::TextUnformatted(label.c_str(), visibleEnd);
+			ImGui::PopTextWrapPos();
+			ImGui::PushID(label.c_str());
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			const bool changed = ImGui::InputInt("##value", value);
+			ImGui::PopID();
+			return changed;
+		}
 
 	public:
 		// refreshes the outfit editor data to current ped outfit
@@ -49,8 +73,7 @@ namespace YimMenu
 			for (auto& t : components.items)
 			{
 				auto& item = t.second;
-				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} [0,{}]##1", TR(item.label), item.drawable_id_max).c_str(), &item.drawable_id))
+				if (DrawVariation(std::format("{} [0,{}]##1", TR(item.label), item.drawable_id_max), &item.drawable_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsDrawable(item, 0);
 					FiberPool::Push([id = t.first, item, this] {
@@ -68,8 +91,7 @@ namespace YimMenu
 			for (auto& t : components.items)
 			{
 				auto& item = t.second;
-				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} {} [0,{}]##2", TR(item.label), TR("TEX"), item.texture_id_max).c_str(), &item.texture_id))
+				if (DrawVariation(std::format("{} {} [0,{}]##2", TR(item.label), TR("TEX"), item.texture_id_max), &item.texture_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsTexture(item, 0);
 					FiberPool::Push([id = t.first, item, this] {
@@ -86,8 +108,7 @@ namespace YimMenu
 			for (auto& t : props.items)
 			{
 				auto& item = t.second;
-				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} [0,{}]##3", TR(item.label), item.drawable_id_max).c_str(), &item.drawable_id))
+				if (DrawVariation(std::format("{} [0,{}]##3", TR(item.label), item.drawable_id_max), &item.drawable_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsDrawable(item, -1);
 					FiberPool::Push([id = t.first, item, this] {
@@ -106,8 +127,7 @@ namespace YimMenu
 			for (auto& t : props.items)
 			{
 				auto& item = t.second;
-				ImGui::SetNextItemWidth(120);
-				if (ImGui::InputInt(std::format("{} {} [0,{}]##4", TR(item.label), TR("TEX"), item.texture_id_max).c_str(), &item.texture_id))
+				if (DrawVariation(std::format("{} {} [0,{}]##4", TR(item.label), TR("TEX"), item.texture_id_max), &item.texture_id))
 				{
 					Outfit::OutfitEditor::CheckBoundsTexture(item, -1);
 					FiberPool::Push([id = t.first, item, this] {
@@ -123,8 +143,8 @@ namespace YimMenu
 			ImGui::BeginGroup();
 			{
 				// folders
-				ImGui::SetNextItemWidth(300.f);
-				if (ImGui::BeginCombo("", folder.empty() ? TR("Root") : folder.c_str()))
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				if (ImGui::BeginCombo("##outfitFolder", folder.empty() ? TR("Root") : folder.c_str()))
 				{
 					if (ImGui::Selectable(TR("Root"), folder == ""))
 					{
@@ -148,10 +168,11 @@ namespace YimMenu
 
 				// files
 				static std::string search;
-				ImGui::SetNextItemWidth(300);
+				ImGui::SetNextItemWidth(-FLT_MIN);
 				if (ImGui::InputTextWithHint("###outfitname", TR("Search"), &search))
 					std::transform(search.begin(), search.end(), search.begin(), tolower);
-				if (ImGui::BeginListBox("##saved_outfits", ImVec2(300, 300)))
+				const float rows = ImGui::GetContentRegionAvail().x < 20.0f * ImGui::GetFontSize() ? 7.0f : 12.0f;
+				if (ImGui::BeginListBox("##saved_outfits", ImVec2(-FLT_MIN, rows * ImGui::GetTextLineHeightWithSpacing())))
 				{
 					for (const auto& pair : files)
 					{
@@ -218,15 +239,13 @@ namespace YimMenu
 
 				// save outfit
 				ImGui::TextUnformatted(TR("Outfit Name"));
-				ImGui::SameLine();
-				ImGui::SetNextItemWidth(250);
+				ImGui::SetNextItemWidth(-FLT_MIN);
 				ImGui::InputText("##filename", outfitName, IM_ARRAYSIZE(outfitName));
 
 				if (folder.empty())
 				{
 					ImGui::TextUnformatted(TR("Folder Name"));
-					ImGui::SameLine();
-					ImGui::SetNextItemWidth(250);
+					ImGui::SetNextItemWidth(-FLT_MIN);
 					ImGui::InputText("##foldername", newFolder, IM_ARRAYSIZE(newFolder));
 					RenderSaveButton(true);
 				}
@@ -247,16 +266,25 @@ namespace YimMenu
 				FiberPool::Push([] {
 					editor.RefreshStats();
 				});
-			ImGui::SameLine();
+			const auto& style = ImGui::GetStyle();
+			const float available = ImGui::GetContentRegionAvail().x;
+			if (ImGui::GetItemRectSize().x + style.ItemSpacing.x + ImGui::CalcTextSize(TR("Randomize Outfit")).x + 2.0f * style.FramePadding.x <= available)
+				ImGui::SameLine();
 			if (ImGui::Button(TR("Randomize Outfit")))
 				FiberPool::Push([] {
 					Self::GetPed().RandomizeOutfit2();
 				});
 
+			const bool columns = available >= 54.0f * ImGui::GetFontSize()
+			    && ImGui::BeginTable("##outfitVariations", 3, ImGuiTableFlags_SizingStretchSame);
+			if (columns)
+				ImGui::TableNextColumn();
 			editor.RenderComponents();
-			ImGui::SameLine();
+			if (columns)
+				ImGui::TableNextColumn();
 			editor.RenderComponentsTextures();
-			ImGui::SameLine();
+			if (columns)
+				ImGui::TableNextColumn();
 			ImGui::BeginGroup();
 			{
 				editor.RenderProps();
@@ -264,12 +292,21 @@ namespace YimMenu
 				editor.RenderPropsTextures();
 			}
 			ImGui::EndGroup();
+			if (columns)
+				ImGui::EndTable();
 
 			ImGui::Spacing();
 
+			const bool split = available >= 32.0f * ImGui::GetFontSize()
+			    && ImGui::BeginTable("##outfitFiles", 2, ImGuiTableFlags_SizingStretchSame);
+			if (split)
+				ImGui::TableNextColumn();
 			editor.RenderOutfitList();
-			ImGui::SameLine();
+			if (split)
+				ImGui::TableNextColumn();
 			editor.RenderOutfitListControls();
+			if (split)
+				ImGui::EndTable();
 		}));
 
 		return category;

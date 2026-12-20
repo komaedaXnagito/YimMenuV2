@@ -1,4 +1,5 @@
 #include "core/frontend/manager/UIManager.hpp"
+#include "core/commands/BoolCommand.hpp"
 #include "GUI.hpp"
 #include "Menu.hpp"
 #include "ESP.hpp"
@@ -9,11 +10,44 @@
 #include "core/scripting/LuaScript.hpp"
 #include "core/frontend/Notifications.hpp"
 #include "game/frontend/ChatDisplay.hpp"
+#include "game/features/recovery/BusinessMonitor.hpp"
 #include "game/gta/Natives.hpp"
 #include "types/pad/ControllerInputs.hpp"
 
 namespace YimMenu
 {
+	static BoolCommand _CompactKeypad{"compactkeypad", "Keypad navigation", "Compact list only. Use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", true};
+
+	// Translate keypad input only within the open compact menu. Release a
+	// forwarded key even when focus moved to a text field after the press.
+	static void HandleMenuKey(UINT msg, WPARAM key)
+	{
+		if (msg != WM_KEYDOWN && msg != WM_KEYUP)
+			return;
+		if (key < VK_NUMPAD0 || key > VK_NUMPAD9)
+			return;
+		static constexpr ImGuiKey keys[] = {
+		    ImGuiKey_Escape, ImGuiKey_PageDown, ImGuiKey_DownArrow, ImGuiKey_None,
+		    ImGuiKey_LeftArrow, ImGuiKey_Enter, ImGuiKey_RightArrow, ImGuiKey_PageUp,
+		    ImGuiKey_UpArrow, ImGuiKey_None};
+		static bool pressed[std::size(keys)]{};
+		const auto index = key - VK_NUMPAD0;
+		auto& io = ImGui::GetIO();
+		if (keys[index] == ImGuiKey_None)
+			return;
+		if (msg == WM_KEYDOWN && !pressed[index] && !io.WantTextInput && GUI::IsOpen()
+		    && _CompactKeypad.GetState() && UIManager::GetActiveTheme() == UITheme::Compact)
+		{
+			io.AddKeyEvent(keys[index], true);
+			pressed[index] = true;
+		}
+		else if (msg == WM_KEYUP && pressed[index])
+		{
+			io.AddKeyEvent(keys[index], false);
+			pressed[index] = false;
+		}
+	}
+
 	void GUI::InitImpl()
 	{
 		Menu::Init();
@@ -89,6 +123,7 @@ namespace YimMenu
 
 	void GUI::WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 	{
+		HandleMenuKey(msg, wparam);
 		if (msg == WM_KEYUP 
 			&& (wparam == VK_INSERT || (wparam == VK_OEM_5 && (GetKeyState(VK_CONTROL) & 0x8000) != 0)))
 		{
@@ -118,6 +153,7 @@ namespace YimMenu
 	{
 		while (g_Running)
 		{
+			BusinessMonitor::Update();
 			if (Renderer::IsInitialized() && (GUI::IsOpen() || GUI::IsMouseOverridden()))
 			{
 				if (UIManager::ShowingContentWindow() || GUI::IsMouseOverridden())

@@ -1,4 +1,5 @@
 #include "SavedVehicles.hpp"
+#include "VehicleProfiles.hpp"
 #include "core/commands/BoolCommand.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/backend/ScriptMgr.hpp"
@@ -20,69 +21,84 @@ namespace YimMenu::Submenus
 		static std::vector<std::string> folders{}, files{};
 		static char vehicle_file_name_input[64]{};
 		static char newFolder[50]{};
+		static std::atomic_bool refresh{false};
 
 		auto persistCar = std::make_shared<Category>("Saved Vehicles");
 
 		persistCar->AddItem(std::make_shared<BoolCommandItem>("spawninsidesavedveh"_J));
 
 		persistCar->AddItem(std::make_unique<ImGuiItem>([] {
+			if (VehicleProfiles::Draw())
+			{
+				folder.clear();
+				refresh = true;
+			}
+
 			static auto drawSaveVehicleButton = [](bool saveToNewFolder) {
 				if (!Self::GetVehicle() || !Self::GetVehicle().IsValid())
 					return;
 
 				if (ImGui::Button(TR("Save")))
-					FiberPool::Push([saveToNewFolder] {
-						std::string fileName = TrimString(vehicle_file_name_input);
-						strcpy(vehicle_file_name_input, "");
-
-						if (!fileName.size())
-						{
-							Notifications::Show("Saved Vehicles", "Filename empty!", NotificationType::Warning);
-							return;
-						}
-
-						SavedVehicles::Save(saveToNewFolder ? newFolder : folder, fileName);
-
+				{
+					const auto fileName = TrimString(vehicle_file_name_input);
+					if (fileName.empty())
+						Notifications::Show("Saved Vehicles", "Filename empty!", NotificationType::Warning);
+					else
+					{
 						if (saveToNewFolder)
 						{
-							folder = newFolder; // set current folder to newly created folder
-							strcpy(newFolder, "");
+							folder = newFolder;
+							newFolder[0] = '\0';
 						}
-
-						SavedVehicles::RefreshList(folder, folders, files);
-					});
+						vehicle_file_name_input[0] = '\0';
+						FiberPool::Push([target = folder, fileName] {
+							SavedVehicles::Save(target, fileName);
+							refresh = true;
+						});
+					}
+				}
 				ImGui::SameLine();
 				if (ImGui::Button(TR("Populate Name")))
 					FiberPool::Push([] {
 						std::string name = Self::GetVehicle().GetFullName();
-						strcpy(vehicle_file_name_input, name.c_str());
+						strncpy_s(vehicle_file_name_input, name.c_str(), _TRUNCATE);
 					});
 			};
 
-			if (ImGui::Button(TR("Refresh List")))
-				FiberPool::Push([] {
+			// The renderer owns the visible vectors. A conversion or save only
+			// requests a refresh, so neither can invalidate an active list.
+			if (ImGui::Button(TR("Refresh List")) || refresh.exchange(false))
+			{
+				try
+				{
 					SavedVehicles::RefreshList(folder, folders, files);
-				});
+				}
+				catch (const std::exception&)
+				{
+					files.clear();
+					folders.clear();
+					Notifications::Show("Saved Vehicles", "Unable to list saved vehicles.", NotificationType::Warning);
+				}
+			}
 
-			ImGui::SetNextItemWidth(300.f);
+			const float available = ImGui::GetContentRegionAvail().x;
+			const bool stack = available < ImGui::GetFontSize() * 30.f;
+			ImGui::TextUnformatted(TR("Folder"));
+			ImGui::SetNextItemWidth(stack ? -1.f : available * .50f);
 			auto folder_display = folder.empty() ? TR("Root") : folder.c_str();
-			if (ImGui::BeginCombo(TR("Folder"), folder_display))
+			if (ImGui::BeginCombo("##saved_folder", folder_display))
 			{
 				if (ImGui::Selectable(TR("Root"), folder == ""))
 				{
 					folder.clear();
-					FiberPool::Push([] {
-						SavedVehicles::RefreshList(folder, folders, files);
-					});
+					refresh = true;
 				}
 
 				for (std::string folder_name : folders)
 					if (ImGui::Selectable(folder_name.c_str(), folder == folder_name))
 					{
 						folder = folder_name;
-						FiberPool::Push([] {
-							SavedVehicles::RefreshList(folder, folders, files);
-						});
+						refresh = true;
 					}
 
 				ImGui::EndCombo();
@@ -91,16 +107,15 @@ namespace YimMenu::Submenus
 			static bool open_modal = false;
 			static std::string search;
 
-			ImGui::SetNextItemWidth(300);
+			ImGui::SetNextItemWidth(stack ? -1.f : available * .50f);
 			if (ImGui::InputTextWithHint("###veh_name", TR("Search"), &search))
 				std::transform(search.begin(), search.end(), search.begin(), tolower);
 
 			ImGui::TextUnformatted(TR("Saved Vehicles"));
 
-			static const auto over_30 = (30 * ImGui::GetTextLineHeightWithSpacing() + 2);
-			const auto box_height = files.size() <= 30 ? (files.size() * ImGui::GetTextLineHeightWithSpacing() + 2) : over_30;
-			ImGui::SetNextItemWidth(250);
-			if (ImGui::BeginListBox("##saved_vehs", ImVec2(300, box_height)))
+			const auto rows = std::clamp<std::size_t>(files.size(), 1, stack ? 7 : 16);
+			const float box_height = rows * ImGui::GetTextLineHeightWithSpacing() + 2.f * ImGui::GetStyle().FramePadding.y;
+			if (ImGui::BeginListBox("##saved_vehs", ImVec2(stack ? -1.f : available * .50f, box_height)))
 			{
 				for (const auto& pair : files)
 				{
@@ -118,17 +133,18 @@ namespace YimMenu::Submenus
 				}
 				ImGui::EndListBox();
 			}
-			ImGui::SameLine();
+			if (!stack)
+				ImGui::SameLine();
 			ImGui::BeginGroup();
 			{
 				ImGui::TextUnformatted(TR("File Name"));
-				ImGui::SetNextItemWidth(250);
+				ImGui::SetNextItemWidth(-1.f);
 				ImGui::InputText("##vehiclefilename", vehicle_file_name_input, IM_ARRAYSIZE(vehicle_file_name_input));
 
 				if (folder.empty())
 				{
 					ImGui::TextUnformatted(TR("Folder Name"));
-					ImGui::SetNextItemWidth(250);
+					ImGui::SetNextItemWidth(-1.f);
 					ImGui::InputText("##foldername", newFolder, IM_ARRAYSIZE(newFolder));
 					drawSaveVehicleButton(true);
 				}

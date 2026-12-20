@@ -4,6 +4,7 @@
 #include "core/commands/Commands.hpp"
 #include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/UIManager.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "game/frontend/Menu.hpp"
 
 #include <algorithm>
@@ -29,6 +30,23 @@ namespace YimMenu
 
 	void Group::Draw()
 	{
+		if (Compact::active)
+		{
+			ImGui::PushID(this);
+			bool first = true;
+			for (const auto& item : m_Items)
+			{
+				if (!item || !item->CanDraw())
+					continue;
+				if (first && !m_Name.empty())
+					Compact::Section(TR(m_Name));
+				first = false;
+				item->Draw();
+			}
+			ImGui::PopID();
+			return;
+		}
+
 		const bool drawAsCard = !m_Name.empty() && UIManager::IsSleekTheme() && g_CardNestingDepth == 0;
 
 		if (drawAsCard && !m_Items.empty())

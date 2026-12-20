@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/frontend/manager/Favorites.hpp"
@@ -25,7 +26,7 @@ namespace YimMenu
 		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
 
-		if (ImGui::Button(displayLabel.c_str()))
+		if (Compact::active ? Compact::Row(displayLabel.c_str()) : ImGui::Button(displayLabel.c_str()))
 		{
 			auto command = m_Command;
 			FiberPool::Push([command] {

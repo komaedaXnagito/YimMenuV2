@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/FloatCommand.hpp"
@@ -26,10 +27,10 @@ namespace YimMenu
 		auto value = m_Command->GetState();
 		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
-		const char* label = displayLabel.c_str();
+		const auto field = Compact::Field(displayLabel, std::max(160.0f, ImGui::GetFontSize() * 8.0f));
+		const char* label = field.c_str();
 		if (!m_Command->GetMinimum().has_value() || !m_Command->GetMaximum().has_value() || !m_useSlider)
 		{
-			ImGui::SetNextItemWidth(std::max(160.0f, ImGui::GetFontSize() * 8.0f));
 			if (ImGui::InputFloat(label, &value))
 			{
 				m_Command->SetState(value);
@@ -37,7 +38,6 @@ namespace YimMenu
 		}
 		else
 		{
-			ImGui::SetNextItemWidth(std::max(160.0f, ImGui::GetFontSize() * 8.0f));
 			if (ImGui::SliderFloat(label, &value, m_Command->GetMinimum().value(), m_Command->GetMaximum().value()))
 			{
 				m_Command->SetState(value);

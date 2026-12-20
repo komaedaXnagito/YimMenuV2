@@ -15,6 +15,7 @@ namespace YimMenu::Submenus
 
 		auto globals = std::make_shared<Group>("Globals");
 		auto tools = std::make_shared<Group>("Tools", 2);
+		auto signals = std::make_shared<Group>("Turn Signals");
 		auto autoDrive = std::make_shared<Group>("Auto-Drive");
 		auto handlingFun = std::make_shared<Group>("Handling & Fun");
 		auto misc = std::make_shared<Group>("Misc");
@@ -33,6 +34,11 @@ namespace YimMenu::Submenus
 		tools->AddItem(std::make_shared<CommandItem>("requestpv"_J));
 		tools->AddItem(std::make_shared<CommandItem>("despawnpv"_J));
 		tools->AddItem(std::make_shared<CommandItem>("savepersonalvehicle"_J));
+
+		signals->AddItem(std::make_shared<BoolCommandItem>("vehicleleftsignal"_J));
+		signals->AddItem(std::make_shared<BoolCommandItem>("vehiclerightsignal"_J));
+		signals->AddItem(std::make_shared<BoolCommandItem>("vehiclehazards"_J));
+		signals->AddItem(std::make_shared<CommandItem>("vehiclesignalsoff"_J));
 
 		autoDrive->AddItem(std::make_shared<BoolCommandItem>("autodrive"_J));
 		autoDrive->AddItem(std::make_shared<ConditionalItem>("autodrive"_J, std::make_shared<CommandItem>("stopautodrive"_J)));
@@ -58,6 +64,7 @@ namespace YimMenu::Submenus
 
 		main->AddItem(globals);
 		main->AddItem(tools);
+		main->AddItem(signals);
 		main->AddItem(autoDrive);
 		main->AddItem(handlingFun);
 		main->AddItem(misc);

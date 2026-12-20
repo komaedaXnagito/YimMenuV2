@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "DrawHotkey.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/commands/Command.hpp"
@@ -43,7 +44,7 @@ namespace YimMenu
 
 		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
-		if (ImGui::Button(displayLabel.c_str()))
+		if (Compact::active ? Compact::Row(displayLabel.c_str()) : ImGui::Button(displayLabel.c_str()))
 		{
 			// Capture the command by value, not 'this'. This item may be drawn from a
 			// Lua command handle's :draw() and gets destroyed before the FiberPool task runs.
@@ -79,11 +80,13 @@ namespace YimMenu
 		if (openHotkeyPopup)
 			ImGui::OpenPopup(windowLabel.c_str());
 
-		ImGui::SetNextWindowSize(ImVec2(500, 145), ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(std::min(ImGui::GetIO().DisplaySize.x * 0.92f, std::max(500.0f, 32.0f * ImGui::GetFontSize())), 0), ImGuiCond_Appearing);
 		if (ImGui::BeginPopupModal(windowLabel.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar))
 		{
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::BulletText("%s", TR("Hold the button below and press your desired key combination"));
 			ImGui::BulletText("%s", TR("Click any bound key to remove it, or press Clear"));
+			ImGui::PopTextWrapPos();
 			ImGui::Separator();
 			ImGui::Spacing();
 

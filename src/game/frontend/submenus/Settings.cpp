@@ -4,7 +4,9 @@
 #include "core/commands/HotkeySystem.hpp"
 #include "core/commands/LoopedCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "game/backend/Self.hpp"
+#include "game/frontend/DeviceESP.hpp"
 #include "game/frontend/items/Items.hpp"
 #include "game/frontend/items/DrawHotkey.hpp"
 #include "game/frontend/submenus/Settings/LuaScripts.hpp"
@@ -18,16 +20,21 @@ namespace YimMenu::Submenus
 	// TODO: refactor this
 	static void Hotkeys()
 	{
+		ImGui::PushTextWrapPos(0.0f);
 		ImGui::BulletText("%s", TR("Hold the button with the command name and enter a keystroke to change its hotkey"));
 		ImGui::BulletText("%s", TR("If a command has an existing hotkey, clicking a bound key or Clear will remove it"));
+		ImGui::PopTextWrapPos();
 
 		ImGui::Spacing();
 
 		static char hotkeyFilter[64]{};
 		static bool boundOnly = false;
-		ImGui::SetNextItemWidth(260.0f);
+		const float available = ImGui::GetContentRegionAvail().x;
+		const bool wrap = available < ImGui::GetFontSize() * 21.f;
+		ImGui::SetNextItemWidth(wrap ? -1.f : std::min(available * .5f, ImGui::GetFontSize() * 15.f));
 		ImGui::InputTextWithHint("##hotkey_filter", TR("Filter commands..."), hotkeyFilter, sizeof(hotkeyFilter));
-		ImGui::SameLine();
+		if (!wrap)
+			ImGui::SameLine();
 		ImGui::Checkbox(TR("Bound only"), &boundOnly);
 		if (hotkeyFilter[0] != '\0')
 		{
@@ -41,13 +48,13 @@ namespace YimMenu::Submenus
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		// this assumes we can't add new commands in runtime, but a lot of other subsystems assume that too
-		static std::map<std::string, CommandLink*> sortedCommands;
+		// Several heists share labels such as Setup and Player 1.
+		static std::map<std::pair<std::string, std::string>, CommandLink*> sortedCommands;
 		static bool commandsSorted = []() {
 			for (auto& [hash, command] : Commands::GetCommands())
 			{
 				if (auto it = g_HotkeySystem.m_CommandHotkeys.find(hash); it != g_HotkeySystem.m_CommandHotkeys.end())
-					sortedCommands.emplace(command->GetLabel(), &it->second);
+					sortedCommands.emplace(std::make_pair(command->GetLabel(), command->GetName()), &it->second);
 			}
 			return true;
 		}();
@@ -60,16 +67,18 @@ namespace YimMenu::Submenus
 		HotkeySystem::SetBeingModifed(false);
 
 		int shown = 0;
-		for (auto& [name, link] : sortedCommands)
+		for (auto& [key, link] : sortedCommands)
 		{
+			const auto& [name, id] = key;
 			if (name.empty())
 				continue;
 			if (boundOnly && link->m_Chain.empty())
 				continue;
-			const char* displayName = TR(name);
+			const char* group = Compact::CommandSection(id);
+			const auto displayName = *group ? std::format("{} / {}", TR(group), TR(name)) : std::string(TR(name));
 			if (!lowerFilter.empty())
 			{
-				std::string lowerEn = name;
+				std::string lowerEn = name + ' ' + id + ' ' + group;
 				std::transform(lowerEn.begin(), lowerEn.end(), lowerEn.begin(), [](unsigned char c) {
 					return static_cast<char>(std::tolower(c));
 				});
@@ -110,6 +119,8 @@ namespace YimMenu::Submenus
 		// UI Style & Language
 		uiStyle->AddItem(std::make_shared<ListCommandItem>("styleselector"_J));
 		uiStyle->AddItem(std::make_shared<ListCommandItem>("language"_J));
+		uiStyle->AddItem(std::make_shared<BoolCommandItem>("compactdusk"_J));
+		uiStyle->AddItem(std::make_shared<BoolCommandItem>("compactkeypad"_J));
 
 		playerEsp->AddItem(std::make_shared<BoolCommandItem>("espdrawplayers"_J));
 		playerEsp->AddItem(std::make_shared<ConditionalItem>("espdrawplayers"_J, std::make_shared<BoolCommandItem>("espdrawdeadplayers"_J)));
@@ -146,13 +157,17 @@ namespace YimMenu::Submenus
 
 
 		overlay->AddItem(std::make_shared<BoolCommandItem>("overlay"_J));
-		overlay->AddItem(std::make_shared<ConditionalItem>("overlay"_J, std::make_shared<BoolCommandItem>("overlayfps"_J)));
+		overlay->AddItem(std::make_shared<ConditionalItem>("overlay"_J, std::make_shared<ListCommandItem>("overlayposition"_J)));
+		for (const auto id : {"overlayversion"_J, "overlayfps"_J, "overlayspeed"_J, "overlaytime"_J,
+		                      "overlayplayers"_J, "overlayhost"_J, "overlayscripthost"_J, "overlayarea"_J, "overlaystock"_J})
+			overlay->AddItem(std::make_shared<ConditionalItem>("overlay"_J, std::make_shared<BoolCommandItem>(id)));
 
 		chat->AddItem(std::make_shared<CommandItem>("clearchat"_J));
 
 		game->AddItem(playerEsp);
 		game->AddItem(pedEsp);
 		game->AddItem(objectEsp);
+		game->AddItem(DeviceESP::BuildGroup());
 
 		gui->AddItem(uiStyle);
 		gui->AddItem(overlay);

@@ -9,8 +9,30 @@
 #include "game/gta/data/VehicleValues.hpp"
 #include "game/gta/data/ModNames.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
 namespace YimMenu::Submenus
 {
+	// Long localized names need the same wrapped height for drawing and hit testing.
+	static bool EditorChoice(const char* label, bool selected)
+	{
+		const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
+		const auto* end = std::strstr(label, "##");
+		const auto size = ImGui::CalcTextSize(label, end, false, width);
+		if (size.y <= ImGui::GetTextLineHeight())
+			return ImGui::Selectable(label, selected);
+
+		const auto pos = ImGui::GetCursorScreenPos();
+		ImGui::PushID(label);
+		const bool pressed = ImGui::Selectable("##choice", selected, 0, {width, size.y});
+		ImGui::PopID();
+		if (ImGui::IsItemVisible())
+			ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), pos, ImGui::GetColorU32(ImGuiCol_Text), label, end, width);
+		return pressed;
+	}
+
 	std::shared_ptr<Category> BuildVehicleEditorMenu()
 	{
 		static int currentVeh = 0;
@@ -159,7 +181,7 @@ namespace YimMenu::Submenus
 		vehicleEditor->AddItem(std::make_unique<ImGuiItem>([] {
 			if (!Self::GetVehicle())
 			{
-				ImGui::TextUnformatted(TR("Please enter a vehicle."));
+				ImGui::TextWrapped("%s", TR("Please enter a vehicle."));
 				currentVeh = 0;
 				return;
 			}
@@ -175,8 +197,27 @@ namespace YimMenu::Submenus
 
 			ImGui::BeginGroup();
 			{
-				ImGui::Text("%s", vehName.c_str());
-				ImGui::SameLine();
+				const auto& style = ImGui::GetStyle();
+				const float available = std::max(1.f, ImGui::GetContentRegionAvail().x);
+				const float right = ImGui::GetCursorScreenPos().x + available;
+				const float em = ImGui::GetFontSize();
+				const float gap = style.ItemSpacing.x;
+				const int columns = available >= 36 * em ? 3 : available >= 24 * em ? 2 : 1;
+				const float columnWidth = std::floor((available - (columns - 1) * gap) / columns);
+				const ImVec2 listSize(columnWidth, (columns == 1 ? 5.5f : 9.5f) * ImGui::GetTextLineHeightWithSpacing() + style.FramePadding.y * 2);
+				const auto fitNext = [&](float width) {
+					if (ImGui::GetItemRectMax().x + gap + width <= right)
+						ImGui::SameLine();
+				};
+				const auto fitCheckbox = [&](const char* label) {
+					fitNext(ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x);
+				};
+				const auto buttonWidth = [&](const char* label) {
+					return ImGui::CalcTextSize(label).x + 2 * style.FramePadding.x;
+				};
+
+				ImGui::TextWrapped("%s", vehName.c_str());
+				fitNext(buttonWidth(TR("Refresh Current Vehicle")));
 				if (ImGui::Button(TR("Refresh Current Vehicle")))
 					FiberPool::Push([] {
 						currentVeh = -1;
@@ -184,14 +225,16 @@ namespace YimMenu::Submenus
 
 				ImGui::Spacing();
 				{
-					ImGui::SetNextItemWidth(150);
+					const float changeWidth = buttonWidth(TR("Change Plate"));
+					const float space = available - gap - changeWidth;
+					ImGui::SetNextItemWidth(space < 6 * em ? available : std::min(space, 9 * em));
 					ImGui::InputTextWithHint("##plate", TR("Plate Number"), plate, sizeof(plate), ImGuiInputTextFlags_None);
-					ImGui::SameLine();
+					fitNext(changeWidth);
 					if (ImGui::Button(TR("Change Plate")))
 						FiberPool::Push([] {
 							Self::GetVehicle().SetPlateText(plate);
 						});
-					ImGui::SameLine();
+					fitNext(buttonWidth(TR("Max Vehicle")));
 					if (ImGui::Button(TR("Max Vehicle")))
 						FiberPool::Push([] {
 							Self::GetVehicle().Upgrade();
@@ -204,19 +247,19 @@ namespace YimMenu::Submenus
 						FiberPool::Push([] {
 							VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(currentVeh, owned_mods[(int)CustomVehicleModType::MOD_TIRE_CAN_BURST]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Low Grip Tires"));
 					if (ImGui::Checkbox(TR("Low Grip Tires"), (bool*)&owned_mods[(int)CustomVehicleModType::MOD_DRIFT_TIRE]))
 
 						FiberPool::Push([] {
 							VEHICLE::SET_DRIFT_TYRES(currentVeh, owned_mods[(int)CustomVehicleModType::MOD_DRIFT_TIRE]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Turbo"));
 					if (ImGui::Checkbox(TR("Turbo"), (bool*)&owned_mods[(int)VehicleModType::MOD_TURBO]))
 
 						FiberPool::Push([] {
 							VEHICLE::TOGGLE_VEHICLE_MOD(currentVeh, (int)VehicleModType::MOD_TURBO, owned_mods[(int)VehicleModType::MOD_TURBO]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Tire Smoke"));
 					if (ImGui::Checkbox(TR("Tire Smoke"), (bool*)&owned_mods[(int)VehicleModType::MOD_TYRE_SMOKE]))
 
 						FiberPool::Push([] {
@@ -228,10 +271,10 @@ namespace YimMenu::Submenus
 					ImGui::BeginGroup();
 					{
 						ImGui::TextUnformatted(TR("Slot"));
-						if (ImGui::BeginListBox("##slot", ImVec2(200, 200)))
+						if (ImGui::BeginListBox("##slot", listSize))
 						{
 							for (const auto& [slot, name] : slot_display_names)
-								if (ImGui::Selectable(Localization::TrWithId(name).c_str(), slot == selected_slot))
+								if (EditorChoice(Localization::TrWithId(name).c_str(), slot == selected_slot))
 									selected_slot = slot;
 
 							ImGui::EndListBox();
@@ -256,11 +299,11 @@ namespace YimMenu::Submenus
 						else
 							is_wheel_mod = false;
 
-						ImGui::SameLine();
+						fitNext(columnWidth);
 						ImGui::BeginGroup();
 						{
 							ImGui::TextUnformatted(TR("Mod"));
-							if (ImGui::BeginListBox("##mod", ImVec2(240, 200)))
+							if (ImGui::BeginListBox("##mod", listSize))
 							{
 								for (const auto& it : mod_display_names[selected_slot])
 								{
@@ -272,7 +315,7 @@ namespace YimMenu::Submenus
 									if (is_wheel_mod)
 										item_selected = mod == *wheel_stock_mod;
 
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), item_selected))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), item_selected))
 									{
 										FiberPool::Push([&mod, is_wheel_mod, wheel_stock_mod, wheel_custom, name] {
 											if (selected_slot >= 0)
@@ -313,13 +356,13 @@ namespace YimMenu::Submenus
 
 						if (is_wheel_mod && *wheel_stock_mod != -1)
 						{
-							ImGui::SameLine();
+							fitNext(columnWidth);
 							ImGui::BeginGroup();
 							{
 								auto wheel_map = selected_slot == (int)VehicleModType::MOD_REARWHEEL ? rear_wheel_map : front_wheel_map;
 
 								ImGui::TextUnformatted(TR("Style"));
-								if (ImGui::BeginListBox("##style", ImVec2(200, 200)))
+								if (ImGui::BeginListBox("##style", listSize))
 								{
 									std::string mod_name = mod_display_names[selected_slot][*wheel_stock_mod];
 									auto wheel_mods = wheel_map[mod_name];
@@ -356,11 +399,15 @@ namespace YimMenu::Submenus
 				}
 				ImGui::SeparatorText(TR("Extras"));
 				{
+					bool firstExtra = true;
 					for (int extra = (int)CustomVehicleModType::MOD_EXTRA_1; extra >= (int)CustomVehicleModType::MOD_EXTRA_14; extra--)
 						if (owned_mods.find(extra) != owned_mods.end())
 						{
 							int id = (extra - (int)CustomVehicleModType::MOD_EXTRA_1) * -1;
 							bool is_extra_enabled = owned_mods[extra] == 1;
+							if (!firstExtra)
+								fitCheckbox(std::to_string(id).c_str());
+							firstExtra = false;
 							if (ImGui::Checkbox(std::format("{}###extra{}", id, id).c_str(), &is_extra_enabled))
 							{
 								owned_mods[extra] = is_extra_enabled;
@@ -368,9 +415,7 @@ namespace YimMenu::Submenus
 									VEHICLE::SET_VEHICLE_EXTRA(currentVeh, id, !is_extra_enabled);
 								});
 							}
-							ImGui::SameLine();
 						}
-					ImGui::NewLine();
 				}
 				ImGui::SeparatorText(TR("Neon Light Options"));
 				{
@@ -380,22 +425,22 @@ namespace YimMenu::Submenus
 							VEHICLE::TOGGLE_VEHICLE_MOD(currentVeh, (int)VehicleModType::MOD_XENON_LIGHTS, owned_mods[(int)VehicleModType::MOD_XENON_LIGHTS]);
 						});
 					ImGui::PopID();
-					ImGui::SameLine();
+					fitCheckbox(TR("Left"));
 					if (ImGui::Checkbox(TR("Left"), (bool*)&owned_mods[(int)CustomVehicleModType::MOD_NEON_LEFT_ON]))
 						FiberPool::Push([] {
 							VEHICLE::SET_VEHICLE_NEON_ENABLED(currentVeh, (int)NeonLightLocations::NEON_LEFT, owned_mods[(int)CustomVehicleModType::MOD_NEON_LEFT_ON]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Right"));
 					if (ImGui::Checkbox(TR("Right"), (bool*)&owned_mods[(int)CustomVehicleModType::MOD_NEON_RIGHT_ON]))
 						FiberPool::Push([] {
 							VEHICLE::SET_VEHICLE_NEON_ENABLED(currentVeh, (int)NeonLightLocations::NEON_RIGHT, owned_mods[(int)CustomVehicleModType::MOD_NEON_RIGHT_ON]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Front"));
 					if (ImGui::Checkbox(TR("Front"), (bool*)&owned_mods[(int)CustomVehicleModType::MOD_NEON_FRONT_ON]))
 						FiberPool::Push([] {
 							VEHICLE::SET_VEHICLE_NEON_ENABLED(currentVeh, (int)NeonLightLocations::NEON_FRONT, owned_mods[(int)CustomVehicleModType::MOD_NEON_FRONT_ON]);
 						});
-					ImGui::SameLine();
+					fitCheckbox(TR("Back"));
 					if (ImGui::Checkbox(TR("Back"), (bool*)&owned_mods[(int)CustomVehicleModType::MOD_NEON_BACK_ON]))
 						FiberPool::Push([] {
 							VEHICLE::SET_VEHICLE_NEON_ENABLED(currentVeh, (int)NeonLightLocations::NEON_BACK, owned_mods[(int)CustomVehicleModType::MOD_NEON_BACK_ON]);
@@ -412,7 +457,7 @@ namespace YimMenu::Submenus
 						color_type = 9;
 					}
 
-					if (ImGui::BeginListBox("##color_options", ImVec2(120, 254)))
+					if (ImGui::BeginListBox("##color_options", listSize))
 					{
 						if (ImGui::Selectable(TR("Primary"), color_to_change == 0))
 							color_to_change = 0;
@@ -478,8 +523,8 @@ namespace YimMenu::Submenus
 
 						// primary and secondary color
 
-						ImGui::SameLine();
-						if (ImGui::BeginListBox("##colors", ImVec2(140, 254)))
+						fitNext(columnWidth);
+						if (ImGui::BeginListBox("##colors", listSize))
 						{
 							if (ImGui::Selectable(TR("Custom"), color_type == 9))
 								color_type = 9;
@@ -511,8 +556,6 @@ namespace YimMenu::Submenus
 							ImGui::EndListBox();
 						}
 					}
-					else if (color_to_change == 7)
-						ImGui::SameLine();
 
 					// **********************************************************************************************************************************
 
@@ -550,15 +593,15 @@ namespace YimMenu::Submenus
 
 						if (color_to_change == 5)
 						{
-							ImGui::SameLine();
-							if (ImGui::BeginListBox("##tire_smoke_rgb", ImVec2(140, 254)))
+							fitNext(columnWidth);
+							if (ImGui::BeginListBox("##tire_smoke_rgb", listSize))
 							{
 								for (const auto& it : lscTireSmokeRgb)
 								{
 									auto& name = it.first;
 									auto& rgb = it.second;
 
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), false))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), false))
 									{
 										FiberPool::Push([&rgb] {
 											VEHICLE::SET_VEHICLE_TYRE_SMOKE_COLOR(currentVeh, rgb[0], rgb[1], rgb[2]);
@@ -574,15 +617,15 @@ namespace YimMenu::Submenus
 						}
 						else if (color_to_change == 8)
 						{
-							ImGui::SameLine();
-							if (ImGui::BeginListBox("##neon_rgb", ImVec2(140, 254)))
+							fitNext(columnWidth);
+							if (ImGui::BeginListBox("##neon_rgb", listSize))
 							{
 								for (const auto& it : lscNeonRgb)
 								{
 									auto& name = it.first;
 									auto& rgb = it.second;
 
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), false))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), false))
 									{
 										FiberPool::Push([&rgb] {
 											VEHICLE::SET_VEHICLE_NEON_COLOUR(currentVeh, rgb[0], rgb[1], rgb[2]);
@@ -597,9 +640,12 @@ namespace YimMenu::Submenus
 							}
 						}
 
-						ImGui::SameLine();
-						ImGui::SetNextItemWidth(214);
-						if (ImGui::ColorPicker3(TR("Custom Vehicle Color"), color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_InputRGB | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_InputHSV | ImGuiColorEditFlags_DisplayHex))
+						const float pickerWidth = std::min(available, 15 * em);
+						fitNext(pickerWidth);
+						ImGui::BeginGroup();
+						ImGui::TextWrapped("%s", TR("Custom Vehicle Color"));
+						ImGui::SetNextItemWidth(pickerWidth);
+						if (ImGui::ColorPicker3(TR("Custom Vehicle Color"), color, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_InputRGB | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_DisplayHex))
 						{
 							*color_r = (int)(color[0] * 255);
 							*color_g = (int)(color[1] * 255);
@@ -623,6 +669,7 @@ namespace YimMenu::Submenus
 								}
 							});
 						}
+						ImGui::EndGroup();
 					}
 					else
 					{
@@ -640,10 +687,9 @@ namespace YimMenu::Submenus
 							selected_color = (color_to_change == 0) ? owned_mods[(int)CustomVehicleModType::MOD_PRIMARY_COL] : owned_mods[(int)CustomVehicleModType::MOD_SECONDARY_COL];
 						}
 
-						if (color_type != 12)
-							ImGui::SameLine();
+						fitNext(columnWidth);
 
-						if (ImGui::BeginListBox("##color", ImVec2(180, 254)))
+						if (ImGui::BeginListBox("##color", listSize))
 						{
 							switch (color_type)
 							{
@@ -665,7 +711,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscClassicColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -683,7 +729,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscMatteColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -701,7 +747,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscMetalColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -719,7 +765,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscUtilColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -737,7 +783,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscWornColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -755,7 +801,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscChameleonColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										if (color_to_change == 0)
@@ -773,7 +819,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscClassicColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_PEARLESCENT_COL] = color;
@@ -799,7 +845,7 @@ namespace YimMenu::Submenus
 
 								for (const auto& [color, name] : lscClassicColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_WHEEL_COL] = color;
@@ -811,7 +857,7 @@ namespace YimMenu::Submenus
 
 								for (const auto& [color, name] : lscChameleonColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_WHEEL_COL] = color;
@@ -827,7 +873,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscClassicColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_INTERIOR_COL] = color;
@@ -842,7 +888,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscClassicColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_DASHBOARD_COL] = color;
@@ -857,7 +903,7 @@ namespace YimMenu::Submenus
 							{
 								for (const auto& [color, name] : lscHeadlightColors)
 								{
-									if (ImGui::Selectable(Localization::TrWithId(name, name).c_str(), selected_color == color))
+									if (EditorChoice(Localization::TrWithId(name, name).c_str(), selected_color == color))
 									{
 										selected_color = color;
 										owned_mods[(int)CustomVehicleModType::MOD_XENON_COL] = color;

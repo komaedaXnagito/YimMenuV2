@@ -15,12 +15,14 @@ namespace YimMenu::Features
 	static const std::vector<std::pair<int, const char*>> g_AutoDriveModes = {
 		{0, "Normal (Obey Traffic)"},
 		{1, "Rush (Fast)"},
+		{2, "No Shortcuts"},
+		{3, "Avoid Highways"},
 	};
 
 	static ListCommand _AutoDriveMode{
 		"autodrivemode",
 		"Auto-Drive Mode",
-		"Choose whether Auto-Drive obeys traffic laws or drives aggressively",
+		"Choose a driving style and route preference for Auto-Drive",
 		g_AutoDriveModes,
 		1};
 
@@ -43,8 +45,18 @@ namespace YimMenu::Features
 
 		static int GetDrivingStyle(int mode)
 		{
-			// 786603 = Normal (obey lights & traffic), 1074528293 = Rush (ignore lights & overtake)
-			return (mode == 0) ? 786603 : 1074528293;
+			// Keep the original presets and adjust only the route flags for the other two.
+			constexpr int normal = 786603;
+			constexpr int rush = 1074528293;
+			constexpr int useShortCutLinks = 1 << 18;
+			constexpr int avoidHighways = 1 << 29;
+			switch (mode)
+			{
+			case 1: return rush;
+			case 2: return normal & ~useShortCutLinks;
+			case 3: return normal | avoidHighways;
+			default: return normal;
+			}
 		}
 
 		void IssueDriveTask(int pedHandle, int vehHandle)
@@ -73,11 +85,11 @@ namespace YimMenu::Features
 			const bool zh = Localization::IsChinese();
 			auto ped = Self::GetPed();
 			auto veh = Self::GetVehicle();
-			if (!ped || !veh || !veh.IsValid())
+			if (!ped || !veh || VEHICLE::GET_PED_IN_VEHICLE_SEAT(veh.GetHandle(), -1, false) != ped.GetHandle())
 			{
 				Notifications::Show(
-				    zh ? "自动巡航" : "Auto-Drive",
-				    zh ? "请先坐入一辆载具再开启自动巡航。" : "Please enter a vehicle before enabling Auto-Drive.",
+				    "Auto-Drive",
+				    "Take the driver's seat before starting Auto-Drive.",
 				    NotificationType::Warning);
 				SetState(false);
 				return;
@@ -114,7 +126,8 @@ namespace YimMenu::Features
 		{
 			auto ped = Self::GetPed();
 			auto veh = Self::GetVehicle();
-			if (!ped || ped.IsDead() || !veh || !veh.IsValid() || !HUD::IS_WAYPOINT_ACTIVE())
+			if (!ped || ped.IsDead() || !veh || !HUD::IS_WAYPOINT_ACTIVE()
+			    || VEHICLE::GET_PED_IN_VEHICLE_SEAT(veh.GetHandle(), -1, false) != ped.GetHandle())
 			{
 				SetState(false);
 				return;
@@ -164,7 +177,7 @@ namespace YimMenu::Features
 
 		void OnDisable() override
 		{
-			if (auto ped = Self::GetPed())
+			if (auto ped = Self::GetPed(); m_ActiveVehicle && ped)
 				TASK::CLEAR_PED_TASKS(ped.GetHandle());
 			m_ActiveVehicle = 0;
 		}

@@ -27,6 +27,14 @@ namespace YimMenu
 			static const std::unordered_map<std::string_view, const char*> kDict = {
 				// ==================== Submenus (9) ====================
 				{"Self", "自身"},
+				{"Compact list", "紧凑列表"},
+				{"Dusk palette", "紧凑菜单专属配色"},
+				{"Use the dusk colors in the compact list. Turn this off to use your own theme colors.", "紧凑列表使用暮色配色。关闭后跟随自定义主题颜色。"},
+				{"Keypad navigation", "小键盘导航"},
+				{"Compact list only. Use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", "紧凑列表内用数字小键盘 8、2、4、6 移动，5 确认，0 返回，7、1 翻页。"},
+				{"No matches", "没有匹配的功能或页面"},
+				{"Right-click any command to add a favorite.", "右键点击功能可添加到收藏夹。"},
+				{"Right-click for more", "右键更多"},
 				{"Vehicle", "载具"},
 				{"Teleport", "传送"},
 				{"Network", "网络"},
@@ -604,7 +612,6 @@ namespace YimMenu
 				{"Teleports you to the waypoint", "立即传送到地图上标记的导航点"},
 				{"Automatically teleports you to the waypoint", "在地图标记导航点后自动传送过去"},
 				{"Teleports you to the Objective", "立即传送到当前任务目标位置"},
-				{"Show an info overlay at the top left corner of the screen", "在屏幕左上角显示悬浮状态信息栏"},
 				{"Show frame rate in the info overlay", "在悬浮信息栏中实时显示帧率 (FPS)"},
 				{"Allows you to buy everything for free.", "商店购物免除费用"},
 				{"Force-unlocks GTA+ content. Use with caution", "强制解锁 GTA+ 会员专属内容（请谨慎使用）"},
@@ -616,6 +623,16 @@ namespace YimMenu
 #include "zh/Editors.inc"
 #include "zh/Panels.inc"
 #include "zh/Views.inc"
+#include "zh/HudExtras.inc"
+#include "zh/BusinessOverview.inc"
+#include "zh/DeliveryRoute.inc"
+#include "zh/DeviceESP.inc"
+#include "zh/DestinationCatalog.inc"
+#include "zh/DrivingExtras.inc"
+#include "zh/MissionGuide.inc"
+#include "zh/WeaponPresets.inc"
+#include "zh/VehicleProfiles.inc"
+#include "zh/PersonalExtras.inc"
 			};
 			return kDict;
 		}

@@ -33,6 +33,7 @@ namespace YimMenu
 		else
 		{
 			int i = 0;
+			std::optional<int> remove;
 			for (auto key : link->m_Chain)
 			{
 				char key_label[32];
@@ -42,18 +43,18 @@ namespace YimMenu
 				ImGui::SetNextItemWidth(std::max(35.0f, ImGui::CalcTextSize(key_label).x + 2.0f * style.FramePadding.x));
 				ImGui::InputText("##keylabel", key_label, 32, ImGuiInputTextFlags_ReadOnly);
 				if (ImGui::IsItemClicked())
-				{
-					std::erase_if(link->m_Chain, [key](int j) {
-						return j == key;
-					});
-					g_HotkeySystem.MarkStateDirty();
-				}
+					remove = key;
 				ImGui::PopID();
 
 				i++;
 				ImGui::SameLine();
 			}
 
+			if (remove)
+			{
+				std::erase(link->m_Chain, *remove);
+				g_HotkeySystem.MarkStateDirty();
+			}
 			if (ImGui::Button(TR("Clear")))
 			{
 				link->m_Chain.clear();

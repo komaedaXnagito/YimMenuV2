@@ -41,10 +41,14 @@ namespace YimMenu::Submenus
 		static std::shared_ptr<LuaScript> selectedScript;
 
 		menu->AddItem(std::make_unique<ImGuiItem>([] {
+			const auto& style = ImGui::GetStyle();
+			const float available = ImGui::GetContentRegionAvail().x;
+			const bool columns = available >= 30.0f * ImGui::GetFontSize() + style.ItemSpacing.x;
+			const float width = columns ? (available - style.ItemSpacing.x) * 0.5f : available;
+			const float height = (columns ? 15.0f : 6.0f) * ImGui::GetTextLineHeightWithSpacing();
 			ImGui::BeginGroup();
-			const float height = 15 * ImGui::GetTextLineHeightWithSpacing();
 			ImGui::TextUnformatted(TR("Enabled"));
-			if (ImGui::BeginListBox("##enabledluascripts", {300.f, height}))
+			if (ImGui::BeginListBox("##enabledluascripts", {width, height}))
 			{
 				LuaManager::ForAllLoadedScripts([](std::shared_ptr<LuaScript>& script) {
 					if (!LuaManager::IsIncludeScript(std::filesystem::path(script->GetPath())) && script->GetLoadState() != LuaScript::LoadState::UNLOADED)
@@ -53,10 +57,11 @@ namespace YimMenu::Submenus
 				ImGui::EndListBox();
 			}
 			ImGui::EndGroup();
-			ImGui::SameLine();
+			if (columns)
+				ImGui::SameLine();
 			ImGui::BeginGroup();
 			ImGui::TextUnformatted(TR("Disabled"));
-			if (ImGui::BeginListBox("##disabledluascripts", {300.f, height}))
+			if (ImGui::BeginListBox("##disabledluascripts", {width, height}))
 			{
 				static std::optional<std::string> loadingScript;
 
@@ -104,12 +109,15 @@ namespace YimMenu::Submenus
 			if (selectedScript)
 			{
 				auto label = GetScriptLabel(selectedScript->GetPath());
-				ImGui::Text("%s", label.c_str());
+				ImGui::TextWrapped("%s", label.c_str());
 
 				bool paused = selectedScript->GetLoadState() == LuaScript::LoadState::PAUSED;
 				bool running = selectedScript->IsRunning();
+				const char* pauseLabel = paused ? TR("Resume") : TR("Pause");
+				const bool inlineActions = available >= ImGui::CalcTextSize(pauseLabel).x + ImGui::CalcTextSize(TR("Reload")).x
+				    + ImGui::CalcTextSize(TR("Disable")).x + 6.0f * style.FramePadding.x + 2.0f * style.ItemSpacing.x;
 				ImGui::BeginDisabled(!paused && !running);
-				if (ImGui::Button(paused ? TR("Resume") : TR("Pause")))
+				if (ImGui::Button(pauseLabel))
 				{
 					FiberPool::Push([script = selectedScript, paused] {
 						if (paused)
@@ -119,7 +127,8 @@ namespace YimMenu::Submenus
 					});
 				}
 				ImGui::EndDisabled();
-				ImGui::SameLine();
+				if (inlineActions)
+					ImGui::SameLine();
 				ImGui::BeginDisabled(!running);
 				if (ImGui::Button(TR("Reload")))
 				{
@@ -127,7 +136,8 @@ namespace YimMenu::Submenus
 						script->Reload();
 					});
 				}
-				ImGui::SameLine();
+				if (inlineActions)
+					ImGui::SameLine();
 				if (ImGui::Button(TR("Disable")))
 				{
 					LuaManager::DisableScript(std::string(selectedScript->GetPath()));

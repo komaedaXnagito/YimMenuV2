@@ -14,6 +14,7 @@ namespace YimMenu::Submenus
 		auto main = std::make_shared<Category>("Main");
 		auto globalsGroup = std::make_shared<Group>("Globals");
 		auto movementGroup = std::make_shared<Group>("Movement");
+		auto storyGroup = std::make_shared<Group>("Story Mode only");
 		auto toolsGroup = std::make_shared<Group>("Tools", 2);
 		auto specialAbilityGroup = std::make_shared<Group>("Special Ability");
 		auto wantedGroup = std::make_shared<Group>("Wanted");
@@ -60,6 +61,13 @@ namespace YimMenu::Submenus
 		movementGroup->AddItem(std::make_shared<ConditionalItem>("freecam"_J, std::make_shared<FloatCommandItem>("freecamspeed"_J)));
 		movementGroup->AddItem(std::make_shared<BoolCommandItem>("infinitecombatroll"_J));
 
+		storyGroup->AddItem(std::make_shared<BoolCommandItem>("storyswim"_J));
+		storyGroup->AddItem(std::make_shared<ConditionalItem>("storyswim"_J, std::make_shared<FloatCommandItem>("storyswimrate"_J)));
+		storyGroup->AddItem(std::make_shared<BoolCommandItem>("storystealth"_J));
+		storyGroup->AddItem(std::make_shared<ConditionalItem>("storystealth"_J, std::make_shared<FloatCommandItem>("storystealthrate"_J)));
+		storyGroup->AddItem(std::make_shared<BoolCommandItem>("storyalpha"_J));
+		storyGroup->AddItem(std::make_shared<ConditionalItem>("storyalpha"_J, std::make_shared<ListCommandItem>("storytransparency"_J)));
+
 		specialAbilityGroup->AddItem(std::make_shared<BoolCommandItem>("infspecialability"_J));
 		auto specialInMp = std::make_shared<Group>("", 1);
 		specialInMp->AddItem(std::make_shared<BoolCommandItem>("mpspecialability"_J, "Enable in MP"));
@@ -71,6 +79,7 @@ namespace YimMenu::Submenus
 		main->AddItem(specialAbilityGroup);
 		main->AddItem(wantedGroup);
 		main->AddItem(movementGroup);
+		main->AddItem(storyGroup);
 		AddCategory(std::move(main));
 
 		AddCategory(BuildWeaponsMenu());

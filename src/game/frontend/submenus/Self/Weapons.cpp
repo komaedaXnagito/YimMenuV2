@@ -1,4 +1,6 @@
 #include "Weapons.hpp"
+#include "WeaponPresets.hpp"
+#include "game/frontend/DeviceESP.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/backend/ScriptMgr.hpp"
 #include "core/frontend/manager/Localization.hpp"
@@ -13,13 +15,6 @@
 
 namespace YimMenu::Submenus
 {
-	struct WeaponDisplay
-	{
-		std::string name;
-		std::string desc;
-		joaat_t hash;
-	};
-
 	static void FetchWeaponStats(joaat_t weaponHash, int& kills, int& deaths, float& kd, int& headshots, int& accuracy)
 	{
 		uint64_t garbage[4]{};
@@ -47,19 +42,10 @@ namespace YimMenu::Submenus
 		}
 	}
 
-	static void RenderAmmuNationMenu()
+	static std::span<const WeaponDisplay> GetWeaponDisplays()
 	{
 		static std::vector<WeaponDisplay> weaponDisplays;
-		static std::string selectedWeapon;
-		static joaat_t selectedWeaponHash{};
-		static char searchWeapon[64];
-
-		static int kills{};
-		static int deaths{};
-		static float kdRatio{};
-		static int headshots{};
-		static int accuracy{};
-
+		static std::atomic_bool ready = false;
 		static bool init = [] {
 			FiberPool::Push([] {
 				while (Scripts::IsScriptActive("startup"_J))
@@ -77,22 +63,42 @@ namespace YimMenu::Submenus
 							static ScriptFunction getWeaponNameLabel("mp_weapons"_J, ScriptPointer("GetWeaponNameLabel", "2D 02 2B 00 00"));
 							static ScriptFunction getWeaponDescLabel("mp_weapons"_J, ScriptPointer("GetWeaponDescLabel", "2D 02 A0 00 00"));
 
-							std::string nameGxt = getWeaponNameLabel.Call<const char*>(weap, false); // second arg is for uppercase
-							std::string descGxt = getWeaponDescLabel.Call<const char*>(weap, false);
-
-							std::string nameDisplay = HUD::GET_FILENAME_FOR_AUDIO_CONVERSATION(nameGxt.c_str());
-							std::string descDisplay = HUD::GET_FILENAME_FOR_AUDIO_CONVERSATION(descGxt.c_str());
-
-							weaponDisplays.push_back({((nameDisplay.empty() || nameDisplay == "NULL" || nameDisplay == "Invalid") ? "" : nameDisplay), ((descDisplay.empty() || descDisplay == "NULL" || descDisplay == "Invalid") ? "" : descDisplay), weap});
+							const auto readLabel = [weap](ScriptFunction& lookup) -> std::string {
+								const auto* key = lookup.Call<const char*>(weap, false);
+								const auto* value = key && *key ? HUD::GET_FILENAME_FOR_AUDIO_CONVERSATION(key) : nullptr;
+								if (!value || value == "NULL"sv || value == "Invalid"sv)
+									return {};
+								return value;
+							};
+							weaponDisplays.push_back({readLabel(getWeaponNameLabel), readLabel(getWeaponDescLabel), weap});
 						}
 
 						thread->Kill();
 						thread->m_Context.m_State = rage::scrThread::State::KILLED;
+						ready = true;
 					}
 				}
 			});
 			return true;
 		}();
+
+		// Neither menu may read the vector while the script fiber fills it.
+		if (!ready)
+			return {};
+		return weaponDisplays;
+	}
+
+	static void RenderAmmuNationMenu()
+	{
+		static std::string selectedWeapon;
+		static joaat_t selectedWeaponHash{};
+		static char searchWeapon[64];
+		static int kills{};
+		static int deaths{};
+		static float kdRatio{};
+		static int headshots{};
+		static int accuracy{};
+		const auto weaponDisplays = GetWeaponDisplays();
 
 		ImGui::BeginCombo(TR("Weapons"), selectedWeaponHash ? selectedWeapon.c_str() : TR("Select"));
 		if (ImGui::IsItemActive() && !ImGui::IsPopupOpen("##weaponspopup"))
@@ -211,6 +217,11 @@ namespace YimMenu::Submenus
 	{
 		auto weapons = std::make_shared<Category>("Weapons");
 
+		auto presets = std::make_shared<Group>("Weapon shortcuts", -1);
+		presets->AddItem(std::make_shared<ImGuiItem>([] {
+			g_WeaponPresets.Draw(GetWeaponDisplays());
+		}));
+
 		auto weaponsGlobalsGroup = std::make_shared<Group>("Globals", 12);
 		auto weaponsToolsGroup = std::make_shared<Group>("Tools", 1);
 		auto weaponsAmmuNationGroup = std::make_shared<Group>("Ammu-Nation");
@@ -249,11 +260,13 @@ namespace YimMenu::Submenus
 		weaponsAimbotGroup->AddItem(std::make_shared<ConditionalItem>("aimbot"_J, std::make_shared<BoolCommandItem>("aimbotreleasedeadped"_J)));
 		hostileEspGroup->AddItem(std::make_shared<BoolCommandItem>("esphostilepeds"_J));
 
+		weapons->AddItem(presets);
 		weapons->AddItem(weaponsGlobalsGroup);
 		weapons->AddItem(weaponsToolsGroup);
 		weapons->AddItem(weaponsAmmuNationGroup);
 		weapons->AddItem(weaponsAimbotGroup);
 		weapons->AddItem(hostileEspGroup);
+		weapons->AddItem(DeviceESP::BuildGroup());
 		weapons->AddItem(RenderCustomWeaponsMenu());
 		return weapons;
 	}

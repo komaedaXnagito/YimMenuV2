@@ -1,5 +1,8 @@
 #include "Recovery.hpp"
+#include "Recovery/BusinessOverview.hpp"
+#include "Recovery/DeliveryRoute.hpp"
 #include "Recovery/HeistModifier.hpp"
+#include "Recovery/MissionGuide.hpp"
 #include "Recovery/StatEditor.hpp"
 #include "Recovery/Transactions.hpp"
 #include "Recovery/DailyActivities.hpp"
@@ -14,6 +17,8 @@ namespace YimMenu::Submenus
 	{
 		auto main = std::make_shared<Category>("Main");
 		auto businesses = std::make_shared<Category>("Businesses");
+		auto delivery = std::make_shared<Category>("Delivery navigation");
+		delivery->AddItem(BuildDeliveryRoute());
 		auto casino = std::make_shared<Category>("Casino");
 
 		auto generalGroup = std::make_shared<Group>("General");
@@ -48,6 +53,7 @@ namespace YimMenu::Submenus
 		
 
 		main->AddItem(generalGroup);
+		businesses->AddItem(BuildBusinessOverview());
 		businesses->AddItem(businessGroup);
 		businesses->AddItem(cargoGroup);
 		casino->AddItem(casinoSlots);
@@ -58,6 +64,8 @@ namespace YimMenu::Submenus
 		AddCategory(BuildStatEditorMenu());
 		AddCategory(BuildTransactionsMenu());
 		AddCategory(BuildHeistModifierMenu());
+		AddCategory(BuildMissionGuideMenu());
 		AddCategory(BuildDailyActivitiesMenu());
+		AddCategory(std::move(delivery));
 	}
 }

@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "DrawHotkey.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
@@ -35,7 +36,9 @@ namespace YimMenu
 		bool enabled = m_Command->GetState();
 		bool changed = false;
 
-		if (UIManager::IsSleekTheme())
+		if (Compact::active)
+			changed = Compact::Row(label, &enabled);
+		else if (UIManager::IsSleekTheme())
 		{
 			const auto& style = ImGui::GetStyle();
 			const ImVec4 accent = style.Colors[ImGuiCol_SliderGrab];
@@ -104,11 +107,13 @@ namespace YimMenu
 		if (openHotkeyPopup)
 			ImGui::OpenPopup(windowLabel.c_str());
 
-		ImGui::SetNextWindowSize(ImVec2(500, 145), ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(std::min(ImGui::GetIO().DisplaySize.x * 0.92f, std::max(500.0f, 32.0f * ImGui::GetFontSize())), 0), ImGuiCond_Appearing);
 		if (ImGui::BeginPopupModal(windowLabel.c_str(), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar))
 		{
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::BulletText("%s", TR("Hold the button below and press your desired key combination"));
 			ImGui::BulletText("%s", TR("Click any bound key to remove it, or press Clear"));
+			ImGui::PopTextWrapPos();
 			ImGui::Separator();
 			ImGui::Spacing();
 

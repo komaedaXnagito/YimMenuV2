@@ -1,5 +1,8 @@
 #include "GUISettings.hpp"
 #include "core/commands/ColorCommand.hpp"
+#include "core/commands/BoolCommand.hpp"
+#include "core/commands/Commands.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/FloatCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
@@ -140,11 +143,14 @@ namespace YimMenu
 		style.TabRounding = g_RoundingValues["TabRounding"];
 	}
 
-	static void SyncStyleToCommands()
+	static void SyncStyleToCommands(bool includeRounding)
 	{
 		const auto& style = ImGui::GetStyle();
 		for (int i = 0; i < ImGuiCol_COUNT && i < static_cast<int>(g_ColorCommands.size()); ++i)
 			g_ColorCommands[i]->SetState(style.Colors[i]);
+
+		if (!includeRounding)
+			return;
 
 		g_RoundingValues["WindowRounding"] = style.WindowRounding;
 		g_RoundingValues["FrameRounding"] = style.FrameRounding;
@@ -159,7 +165,10 @@ namespace YimMenu
 	{
 		InitializeColorCommands();
 		ApplyColorPresetToStyle(preset);
-		SyncStyleToCommands();
+		SyncStyleToCommands(!Compact::active);
+		if (Compact::active)
+			if (auto* dusk = Commands::GetCommand<BoolCommand>("compactdusk"_J); dusk && dusk->GetState())
+				dusk->SetState(false);
 		SaveSettings();
 	}
 
@@ -167,7 +176,7 @@ namespace YimMenu
 	{
 		InitializeColorCommands();
 		DefaultStyle();
-		SyncStyleToCommands();
+		SyncStyleToCommands(true);
 		SaveSettings();
 	}
 

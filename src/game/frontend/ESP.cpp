@@ -1,4 +1,5 @@
 #include "ESP.hpp"
+#include "DeviceESP.hpp"
 #include "core/frontend/manager/Localization.hpp"
 #include "game/gta/Object.hpp"
 #include "common.hpp"
@@ -448,6 +449,7 @@ namespace YimMenu
 		if (!NativeInvoker::AreHandlersCached() || CAMERA::IS_SCREEN_FADED_OUT() || HUD::IS_WARNING_MESSAGE_ACTIVE() || HUD::IS_PAUSE_MENU_ACTIVE() || NETWORK::NETWORK_IS_IN_MP_CUTSCENE())
 			return;
 
+		DeviceESP::Draw();
 		const bool hostileOnly = _HostilePedESP.GetState();
 		if (hostileOnly)
 			_HostilePedESP.Draw(ImGui::GetBackgroundDrawList());

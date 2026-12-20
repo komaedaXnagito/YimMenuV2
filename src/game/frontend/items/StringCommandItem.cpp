@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/StringCommand.hpp"
 #include "core/frontend/manager/Favorites.hpp"
@@ -26,10 +27,10 @@ namespace YimMenu
 		memset(buffer, 0, sizeof(buffer));
 		memcpy(buffer, current_value.c_str(), std::min(current_value.size(), sizeof(buffer) - 1));
 
-		ImGui::SetNextItemWidth(std::max(260.0f, ImGui::GetFontSize() * 12.0f));
 		const std::string rawLabel = m_LabelOverride.value_or(m_Command->GetLabel());
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
-		if (ImGui::InputText(displayLabel.c_str(), buffer, sizeof(buffer)))
+		const auto field = Compact::Field(displayLabel, std::max(260.0f, ImGui::GetFontSize() * 12.0f));
+		if (ImGui::InputText(field.c_str(), buffer, sizeof(buffer)))
 		{
 			m_Command->SetStringValue(buffer);
 		}

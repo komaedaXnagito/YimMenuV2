@@ -6,11 +6,12 @@
 namespace YimMenu::Features
 {
 	static const std::vector<std::pair<int, const char*>> g_StyleOptions = {
-		{0, "Classic"},
+		{0, "Compact list"},
 		{1, "Modern"},
 		{2, "Modern (Vertical)"},
 		{3, "Modern (Modular)"},
 		{4, "Modern (Sleek)"},
+		{5, "Classic"},
 	};
 
 	// Expose as global reference so other code can use it
@@ -19,7 +20,7 @@ namespace YimMenu::Features
 		"UI Style",
 		"Choose the UI style",
 		g_StyleOptions,
-		4};
+		0};
 }
 
 namespace YimMenu
@@ -48,8 +49,8 @@ namespace YimMenu
 	UITheme UIManager::GetActiveTheme()
 	{
 		int selectedIndex = Features::_StyleSelector.GetState();
-		if (selectedIndex < 0 || selectedIndex > static_cast<int>(UITheme::Sleek))
-			return UITheme::Sleek;
+		if (selectedIndex < 0 || selectedIndex > static_cast<int>(UITheme::Classic))
+			return UITheme::Compact;
 		return static_cast<UITheme>(selectedIndex);
 	}
 
@@ -58,6 +59,9 @@ namespace YimMenu
 		// Render the selected theme based on the index, append when adding new themes
 		switch (GetActiveTheme())
 		{
+		case UITheme::Compact:
+			RenderCompactTheme();
+			break;
 		case UITheme::Classic:
 			RenderClassicTheme();
 			break;
@@ -74,7 +78,7 @@ namespace YimMenu
 			RenderSleekTheme();
 			break;
 		default:
-			RenderSleekTheme(); // Default theme
+			RenderCompactTheme();
 			break;
 		}
 	}

@@ -177,17 +177,21 @@ namespace YimMenu::Features
 		};
 	}
 
-	void TeleportToSavedLocation(const SavedLocation& location)
+	void TeleportToSavedLocation(const SavedLocation& location, bool onFootOnly)
 	{
 		// Explicit outdoor saves may be in the air or on water. Older saves
 		// have no space marker and need the same floor check as indoor saves.
-		if (location.space == LocationSpace::Outdoor)
+		if (!onFootOnly && location.space == LocationSpace::Outdoor)
 			return TeleportToPreset({location.x, location.y, location.z});
 
-		FiberPool::Push([location] {
+		FiberPool::Push([location, onFootOnly] {
 			auto ped = Self::GetPed();
-			if (!ped || ped.IsDead() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS())
+			if (!ped || ped.IsDead() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || (onFootOnly && PLAYER::PLAYER_PED_ID() != ped.GetHandle()))
+			{
+				if (onFootOnly)
+					Notifications::Show("Coordinates", "Wait until your character is ready.", NotificationType::Warning);
 				return;
+			}
 			if (STREAMING::IS_NEW_LOAD_SCENE_ACTIVE())
 			{
 				Notifications::Show("Custom Teleport", "Another scene is loading. Try again shortly.", NotificationType::Warning);
@@ -196,6 +200,11 @@ namespace YimMenu::Features
 
 			const int handle = ped.GetHandle();
 			const int vehicle = PED::GET_VEHICLE_PED_IS_IN(handle, false);
+			if (onFootOnly && (vehicle || PED::IS_PED_IN_ANY_VEHICLE(handle, true)))
+			{
+				Notifications::Show("Coordinates", "Exit the vehicle before teleporting to coordinates.", NotificationType::Warning);
+				return;
+			}
 			DestinationStream stream;
 			stream.started = STREAMING::NEW_LOAD_SCENE_START_SPHERE(location.x, location.y, location.z, 40.0f, 0);
 			const auto deadline = std::chrono::steady_clock::now() + 5s;
@@ -203,16 +212,27 @@ namespace YimMenu::Features
 			{
 				if (std::chrono::steady_clock::now() >= deadline)
 				{
-					Notifications::Show("Custom Teleport", "No floor loaded at the saved position. For mission interiors, enter normally first.", NotificationType::Warning);
+					if (onFootOnly)
+						Notifications::Show("Coordinates", "No floor loaded at this height. Check Z or enter the interior normally.", NotificationType::Warning);
+					else
+						Notifications::Show("Custom Teleport", "No floor loaded at the saved position. For mission interiors, enter normally first.", NotificationType::Warning);
 					return;
 				}
 				ScriptMgr::Yield(50ms);
 				if (PLAYER::PLAYER_PED_ID() != handle || !ped || ped.IsDead() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()
-				    || PED::GET_VEHICLE_PED_IS_IN(handle, false) != vehicle)
+				    || PED::GET_VEHICLE_PED_IS_IN(handle, false) != vehicle || (onFootOnly && PED::IS_PED_IN_ANY_VEHICLE(handle, true)))
+				{
+					if (onFootOnly)
+						Notifications::Show("Coordinates", "Teleport canceled because your character or vehicle changed.", NotificationType::Warning);
 					return;
+				}
 			}
 
-			ped.TeleportTo({location.x, location.y, location.z});
+			// TeleportTo also moves a vehicle. A manual coordinate targets only the local ped.
+			if (onFootOnly)
+				ped.SetPosition({location.x, location.y, location.z});
+			else
+				ped.TeleportTo({location.x, location.y, location.z});
 			// Keep the scene available until streaming follows the player.
 			for (int i = 0; i < 20; ++i)
 			{

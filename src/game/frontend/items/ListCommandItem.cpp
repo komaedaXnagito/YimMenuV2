@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
 #include "core/commands/ListCommand.hpp"
@@ -35,9 +36,9 @@ namespace YimMenu
 			width = std::max(width, ImGui::CalcTextSize(option).x);
 		}
 
-		ImGui::SetNextItemWidth(width + ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().FramePadding.x);
 		const auto displayLabel = Localization::TrWithId(m_LabelOverride.value_or(m_Command->GetLabel()), name);
-		if (ImGui::BeginCombo(displayLabel.c_str(), preview))
+		const auto field = Compact::Field(displayLabel, width + ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().FramePadding.x);
+		if (ImGui::BeginCombo(field.c_str(), preview))
 		{
 			for (const auto& [value, text] : list)
 			{

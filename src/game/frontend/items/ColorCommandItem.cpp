@@ -1,5 +1,6 @@
 #include "core/frontend/manager/Localization.hpp"
 #include "Items.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/ColorCommand.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
@@ -25,9 +26,10 @@ namespace YimMenu
 		const auto displayLabel = Localization::TrWithId(m_LabelOverride.value_or(m_Command->GetLabel()), m_Command->GetName());
 		const char* label = displayLabel.c_str();
 
-		ImGui::SameLine();
-
-		ImGui::SetNextItemWidth(150);
+		if (Compact::active)
+			Compact::Field(displayLabel, ImGui::GetFrameHeight());
+		else
+			ImGui::SameLine();
 		if (ImGui::ColorButton(label, color))
 		{
 			ImGui::OpenPopup(label);
