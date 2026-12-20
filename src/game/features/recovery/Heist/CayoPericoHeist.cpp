@@ -1,4 +1,6 @@
+#include "CayoPericoLoot.hpp"
 #include "core/commands/Command.hpp"
+#include "core/frontend/Notifications.hpp"
 #include "core/commands/IntCommand.hpp"
 #include "core/commands/ListCommand.hpp"
 #include "game/backend/Self.hpp"
@@ -9,6 +11,8 @@
 #include "core/backend/ScriptMgr.hpp"
 #include "game/backend/Tunables.hpp"
 #include "core/backend/FiberPool.hpp"
+
+#include <mutex>
 
 namespace YimMenu::Features
 {
@@ -74,36 +78,168 @@ namespace YimMenu::Features
 		};
 		static ListCommand _CayoPericoHeistWeapon{"cayopericoheistweapon", "Weapon", "Weapon category", cayoPericoHeistWeapon, 1};
 
+		static void RefreshPlanningBoard()
+		{
+			ScriptMgr::Yield(500ms);
+			if (auto thread = Scripts::FindScriptThread("heist_island_planning"_J))
+				*ScriptLocal(thread, 1580).As<int*>() = 2;
+		}
+
+		class ApplySecondaryLoot : public Command
+		{
+			std::mutex m_Mutex;
+			SecondaryLoot m_Loot;
+
+			void SaveState(nlohmann::json& value) override
+			{
+				value = Get();
+			}
+
+			void LoadState(nlohmann::json& value) override
+			{
+				try
+				{
+					const auto saved = value.get<SecondaryLoot>();
+					if (saved.Valid())
+					{
+						std::lock_guard lock(m_Mutex);
+						m_Loot = saved;
+					}
+				}
+				catch (const nlohmann::json::exception&)
+				{
+					LOG(WARNING) << "Invalid Cayo Perico secondary loot settings";
+				}
+			}
+
+			void OnCall() override
+			{
+				if (Apply())
+				{
+					RefreshPlanningBoard();
+					Notifications::Show("Cayo Perico Heist", "Secondary loot updated. Reopen the planning screen to check it.", NotificationType::Success);
+				}
+			}
+
+		public:
+			using Command::Command;
+
+			SecondaryLoot Get()
+			{
+				std::lock_guard lock(m_Mutex);
+				return m_Loot;
+			}
+
+			void Set(const SecondaryLoot& loot)
+			{
+				if (!loot.Valid())
+					return;
+				std::lock_guard lock(m_Mutex);
+				m_Loot = loot;
+				MarkDirty();
+			}
+
+			bool Apply()
+			{
+				int slot = -1;
+				if (!NETWORK::NETWORK_IS_SESSION_STARTED() || NETWORK::NETWORK_IS_IN_TRANSITION()
+				    || NETWORK::NETWORK_IS_ACTIVITY_SESSION() || !STATS::STAT_GET_INT("MPPLY_LAST_MP_CHAR"_J, &slot, -1)
+				    || (slot != 0 && slot != 1))
+				{
+					Notifications::Show("Cayo Perico Heist", "Return to Freemode before applying Cayo Perico loot.", NotificationType::Warning);
+					return false;
+				}
+
+				const auto loot = Get();
+				const auto prefix = std::format("MP{}_H4LOOT_", slot);
+				struct Change
+				{
+					joaat_t hash;
+					int desired;
+					int previous;
+				};
+				std::vector<Change> changes;
+				changes.reserve(23);
+				const auto write = [&](const std::string& field, int amount) {
+					changes.push_back({Joaat(prefix + field), amount, 0});
+				};
+				const auto place = [&](const std::string& field, int mask) {
+					write(field, mask);
+					write(field + "_SCOPED", mask);
+				};
+
+				// Write zero masks too, so changing a table also clears its old contents.
+				constexpr std::array types{"CASH", "COKE", "WEED", "GOLD"};
+				for (std::size_t i = 0; i < types.size(); ++i)
+				{
+					const auto type = static_cast<Loot>(i + 1);
+					const std::string name = types[i];
+					place(name + "_I", SecondaryLoot::Mask(loot.island, type));
+					place(name + "_C", SecondaryLoot::Mask(loot.compound, type));
+					write(name + "_V", loot.values[i]);
+				}
+				place("PAINT", SecondaryLoot::Mask(loot.paintings, true));
+				write("PAINT_V", loot.values.back());
+
+				// Read the entire layout first so a failed write need not leave
+				// different masks on the planning screen and in the heist.
+				for (auto& change : changes)
+				{
+					if (!STATS::STAT_GET_INT(change.hash, &change.previous, -1))
+					{
+						Notifications::Show("Cayo Perico Heist", "Cannot read the current loot. No changes made.", NotificationType::Warning);
+						return false;
+					}
+				}
+				const auto setAndCheck = [](joaat_t hash, int amount) {
+					int actual = 0;
+					return STATS::STAT_SET_INT(hash, amount, TRUE) && STATS::STAT_GET_INT(hash, &actual, -1) && actual == amount;
+				};
+				for (auto it = changes.begin(); it != changes.end(); ++it)
+				{
+					if (it->previous == it->desired || setAndCheck(it->hash, it->desired))
+						continue;
+
+					bool restored = true;
+					for (auto undo = changes.begin(); undo <= it; ++undo)
+					{
+						int current = 0;
+						if (undo->previous == undo->desired || (STATS::STAT_GET_INT(undo->hash, &current, -1) && current == undo->previous))
+							continue;
+						if (!setAndCheck(undo->hash, undo->previous))
+							restored = false;
+					}
+					if (restored)
+						Notifications::Show("Cayo Perico Heist", "Could not apply loot. Previous loot restored.", NotificationType::Warning);
+					else
+						Notifications::Show("Cayo Perico Heist", "Some secondary loot changes could not be verified. Check the planning screen.", NotificationType::Warning);
+					return false;
+				}
+				return true;
+			}
+		};
+
+		static ApplySecondaryLoot _ApplySecondaryLoot{"cayopericoheistapplyloot", "Apply Secondary Loot Only", "Updates loot locations, intel and unit values without changing the primary target or prep progress."};
+
+		SecondaryLoot GetSecondaryLoot()
+		{
+			return _ApplySecondaryLoot.Get();
+		}
+
+		void SetSecondaryLoot(const SecondaryLoot& loot)
+		{
+			_ApplySecondaryLoot.Set(loot);
+		}
+
 		class Setup : public Command
 		{
 			using Command::Command;
 
 			virtual void OnCall() override
 			{
+				if (!_ApplySecondaryLoot.Apply())
+					return;
 				Stats::SetInt("MPX_H4CNF_TARGET", _CayoPericoHeistPrimaryTarget.GetState()); // Primary target
-				Stats::SetInt("MPX_H4LOOT_CASH_I", 16711680);
-				Stats::SetInt("MPX_H4LOOT_CASH_I_SCOPED", 16711680);
-				Stats::SetInt("MPX_H4LOOT_CASH_C", 0);
-				Stats::SetInt("MPX_H4LOOT_CASH_C_SCOPED", 0);
-				Stats::SetInt("MPX_H4LOOT_COKE_I", 255);
-				Stats::SetInt("MPX_H4LOOT_COKE_I_SCOPED", 255);
-				Stats::SetInt("MPX_H4LOOT_COKE_C", 0);
-				Stats::SetInt("MPX_H4LOOT_COKE_C_SCOPED", 0);
-				Stats::SetInt("MPX_H4LOOT_GOLD_I", 0);
-				Stats::SetInt("MPX_H4LOOT_GOLD_I_SCOPED", 0);
-				Stats::SetInt("MPX_H4LOOT_GOLD_C", 255);
-				Stats::SetInt("MPX_H4LOOT_GOLD_C_SCOPED", 255);
-				Stats::SetInt("MPX_H4LOOT_WEED_I", 65280);
-				Stats::SetInt("MPX_H4LOOT_WEED_I_SCOPED", 65280);
-				Stats::SetInt("MPX_H4LOOT_WEED_C", 0);
-				Stats::SetInt("MPX_H4LOOT_WEED_C_SCOPED", 0);
-				Stats::SetInt("MPX_H4LOOT_PAINT", 127);
-				Stats::SetInt("MPX_H4LOOT_PAINT_SCOPED", 127);
-				Stats::SetInt("MPX_H4LOOT_CASH_V", 83250);
-				Stats::SetInt("MPX_H4LOOT_COKE_V", 202500);
-				Stats::SetInt("MPX_H4LOOT_GOLD_V", 333333);
-				Stats::SetInt("MPX_H4LOOT_WEED_V", 135000);
-				Stats::SetInt("MPX_H4LOOT_PAINT_V", 180000);
 				Stats::SetInt("MPX_H4_PROGRESS", _CayoPericoHeistDifficulty.GetState()); // Difficulty
 				Stats::SetInt("MPX_H4CNF_BS_GEN", 262143);
 				Stats::SetInt("MPX_H4CNF_BS_ENTR", 63);
@@ -120,10 +256,7 @@ namespace YimMenu::Features
 				Stats::SetInt("MPX_H4CNF_TROJAN", 5);
 				Stats::SetInt("MPX_H4_PLAYTHROUGH_STATUS", 100);
 
-				ScriptMgr::Yield(500ms);
-
-				if (auto thread = Scripts::FindScriptThread("heist_island_planning"_J))
-					*ScriptLocal(thread, 1580).As<int*>() = 2;
+				RefreshPlanningBoard();
 			}
 		};
 

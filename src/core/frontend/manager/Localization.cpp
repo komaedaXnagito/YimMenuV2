@@ -433,6 +433,8 @@ namespace YimMenu
 				{"Gunman", "枪手"},
 				{"Hacker", "黑客"},
 				{"Setup", "一键完成前置"},
+				{"Customize Secondary Loot", "自定义次要目标"},
+				{"Apply Secondary Loot Only", "仅应用次要目标"},
 				{"Scope Out", "侦查目标"},
 				{"Points of Interest", "侦查兴趣点"},
 				{"Secondary Targets", "侦查次要战利品"},
