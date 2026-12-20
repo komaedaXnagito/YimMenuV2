@@ -3,6 +3,7 @@
 #include "Recovery/StatEditor.hpp"
 #include "Recovery/Transactions.hpp"
 #include "Recovery/DailyActivities.hpp"
+#include "core/frontend/manager/Localization.hpp"
 #include "game/frontend/items/Items.hpp"
 
 namespace YimMenu::Submenus
@@ -17,6 +18,7 @@ namespace YimMenu::Submenus
 
 		auto generalGroup = std::make_shared<Group>("General");
 		auto businessGroup = std::make_shared<Group>("General");
+		auto cargoGroup = std::make_shared<Group>("CEO Special Cargo", -1);
 		auto casinoSlots = std::make_shared<Group>("Slot Machines");
 		//auto casinoWheel = std::make_shared<Group>("Lucky Wheel");
 		//auto casinoBlackJack = std::make_shared<Group>("Blackjack");
@@ -35,11 +37,19 @@ namespace YimMenu::Submenus
 		businessGroup->AddItem(std::make_shared<CommandItem>("claimsafeearnings"_J));
 		businessGroup->AddItem(std::make_shared<CommandItem>("claimallsafeearnings"_J));
 
+		cargoGroup->AddItem(std::make_shared<ListCommandItem>("ceocargowarehouse"_J));
+		cargoGroup->AddItem(std::make_shared<ListCommandItem>("ceocargocrates"_J));
+		cargoGroup->AddItem(std::make_shared<ImGuiItem>([] {
+			ImGui::TextWrapped("%s", TR("One click confirms a purchase at the in-game price. Leave the controls alone while SecuroServ opens. Press Backspace to cancel before confirmation."));
+		}));
+		cargoGroup->AddItem(std::make_shared<CommandItem>("ceosourcecargo"_J));
+
 		casinoSlots->AddItem(std::make_shared<BoolCommandItem>("casinomanipulaterigslotmachines"_J));
 		
 
 		main->AddItem(generalGroup);
 		businesses->AddItem(businessGroup);
+		businesses->AddItem(cargoGroup);
 		casino->AddItem(casinoSlots);
 
 		AddCategory(std::move(main));
