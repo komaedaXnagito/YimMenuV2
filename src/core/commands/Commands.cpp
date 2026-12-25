@@ -4,8 +4,17 @@
 #include "LoopedCommand.hpp"
 #include "core/backend/ScriptMgr.hpp"
 
+#include <atomic>
+
 namespace YimMenu
 {
+	static std::atomic<std::uint64_t> s_Revision{0};
+
+	std::uint64_t Commands::Revision()
+	{
+		return s_Revision.load();
+	}
+
 	Commands::Commands() :
 	    IStateSerializer("commands")
 	{
@@ -23,7 +32,8 @@ namespace YimMenu
 
 	void Commands::AddCommandImpl(Command* command)
 	{
-		m_Commands.insert({command->GetHash(), command});
+		if (m_Commands.insert({command->GetHash(), command}).second)
+			++s_Revision;
 	}
 
 	void Commands::AddBoolCommandImpl(BoolCommand* command)
@@ -41,7 +51,8 @@ namespace YimMenu
 		if (!command)
 			return;
 
-		m_Commands.erase(command->GetHash());
+		if (m_Commands.erase(command->GetHash()))
+			++s_Revision;
 		
 		std::erase(m_BoolCommands, dynamic_cast<BoolCommand*>(command));
 		std::erase(m_LoopedCommands, dynamic_cast<LoopedCommand*>(command));

@@ -42,6 +42,9 @@ namespace YimMenu::Menu
 		inline ImFont* g_OverlayFont = nullptr;
 		inline float g_OverlayFontSize = 30.0f;
 
+		inline ImFont* g_PanelFont = nullptr;
+		inline ImFont* g_PanelBold = nullptr;
+		inline ImFont* g_PanelBrand = nullptr;
 		inline ImFont* g_AwesomeFont = nullptr;
 		inline float g_AwesomeFontSize = 30.0f;
 	}

@@ -14,6 +14,8 @@ namespace YimMenu
 {
 	void DrawCommandTooltip(Command& command, bool showShortcuts)
 	{
+		if (Compact::active && !ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_Stationary))
+			return;
 		const auto& description = command.GetDescription();
 		if ((description.empty() && !showShortcuts) || !ImGui::BeginTooltip())
 			return;
@@ -23,7 +25,7 @@ namespace YimMenu
 		if (!description.empty())
 			ImGui::TextUnformatted(TR(description));
 		if (showShortcuts)
-			ImGui::TextDisabled("%s", TR("Right-click for Favorites / Hotkey"));
+			ImGui::TextDisabled("%s", Compact::wide ? TR("Right-click to favorite. Shift + right-click for hotkeys.") : TR("Right-click for Favorites / Hotkey"));
 		ImGui::PopTextWrapPos();
 		ImGui::EndTooltip();
 	}
@@ -36,6 +38,11 @@ namespace YimMenu
 
 	void CommandItem::Draw()
 	{
+		DrawButton(0.f);
+	}
+
+	void CommandItem::DrawButton(float width)
+	{
 		if (!m_Command)
 		{
 			ImGui::TextUnformatted(TR("Unknown!"));
@@ -44,7 +51,9 @@ namespace YimMenu
 
 		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
-		if (Compact::active ? Compact::Row(displayLabel.c_str()) : ImGui::Button(displayLabel.c_str()))
+		const bool pressed = width <= 0.f && Compact::active ? Compact::Row(displayLabel.c_str())
+		                                                  : ImGui::Button(displayLabel.c_str(), {width, 0.f});
+		if (pressed)
 		{
 			// Capture the command by value, not 'this'. This item may be drawn from a
 			// Lua command handle's :draw() and gets destroyed before the FiberPool task runs.
@@ -65,7 +74,9 @@ namespace YimMenu
 				openHotkeyPopup = true;
 		}
 
-		if (ImGui::BeginPopupContextItem())
+		if (Compact::wide && !ImGui::GetIO().KeyShift && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+			Favorites::Toggle(m_Command->GetName());
+		else if (ImGui::BeginPopupContextItem())
 		{
 			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
 			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))

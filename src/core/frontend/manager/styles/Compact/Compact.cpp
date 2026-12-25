@@ -1,4 +1,7 @@
 #include "Compact.hpp"
+#include "../CategoryTabs.hpp"
+#include "core/commands/HotkeySystem.hpp"
+#include "../Panel/Panel.hpp"
 #include "Banner.hpp"
 #include "core/commands/BoolCommand.hpp"
 #include "core/commands/ColorCommand.hpp"
@@ -21,6 +24,9 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <optional>
+#include <tuple>
+#include <unordered_set>
 
 namespace YimMenu::Compact
 {
@@ -49,6 +55,8 @@ namespace YimMenu::Compact
 
 	bool Row(const char* label, bool* value)
 	{
+		if (wide)
+			return Panel::Row(label, value);
 		const auto p = ImGui::GetCursorScreenPos();
 		const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
 		const float em = ImGui::GetFontSize();
@@ -83,6 +91,8 @@ namespace YimMenu::Compact
 
 	void Section(const char* title)
 	{
+		if (wide)
+			return Panel::Section(title);
 		const float em = ImGui::GetFontSize();
 		const float width = std::max(1.f, ImGui::GetContentRegionAvail().x);
 		const auto p = ImGui::GetCursorScreenPos();
@@ -124,7 +134,10 @@ namespace YimMenu::Compact
 			ImGui::TextUnformatted(label.c_str(), std::strstr(label.c_str(), "##"));
 			ImGui::PopTextWrapPos();
 			if (!stack)
-				ImGui::SameLine(x + avail - width);
+			{
+				ImGui::SameLine(0, 0);
+				ImGui::SetCursorPosX(x + avail - width);
+			}
 			else
 				width = avail;
 		}
@@ -269,43 +282,6 @@ namespace YimMenu::Compact
 		ImGui::PopID();
 	}
 
-	static void DrawPages(const std::shared_ptr<Submenu>& sub, float width, float h)
-	{
-		const auto& categories = sub->m_Categories;
-		if (categories.empty())
-			return;
-		const auto found = std::ranges::find(categories, sub->GetActiveCategory());
-		const int index = found == categories.end() ? 0 : static_cast<int>(found - categories.begin());
-		const int count = static_cast<int>(categories.size());
-		const auto counter = std::format("{} / {}", index + 1, count);
-		const float counterWidth = ImGui::CalcTextSize(counter.c_str()).x;
-		const float selectorW = std::max(h, width - (2 * h + counterWidth + 12.f));
-		const auto p = ImGui::GetCursorScreenPos();
-		const auto page = categories[index];
-		ImGui::SetNextItemWidth(selectorW);
-		if (ImGui::BeginCombo("##pages", TR(page->m_Name)))
-		{
-			for (const auto& cat : categories)
-			{
-				auto label = Localization::TrWithId(cat->m_Name, cat->m_Name);
-				if (ImGui::Selectable(label.c_str(), cat == page))
-					sub->SetActiveCategory(cat);
-				if (cat == page)
-					ImGui::SetItemDefaultFocus();
-			}
-			ImGui::EndCombo();
-		}
-		const bool keys = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
-		ImGui::SetCursorScreenPos({p.x + selectorW + 6.f, p.y});
-		if (Tool("##prev", "\xef\x81\x93", "Page Up", h) || (keys && ImGui::IsKeyPressed(ImGuiKey_PageUp, false)))
-			sub->SetActiveCategory(categories[(index + count - 1) % count]);
-		const float x = p.x + selectorW + 6.f + h;
-		ImGui::GetWindowDrawList()->AddText({x, p.y + (h - ImGui::GetFontSize()) * .5f}, Color(ImGuiCol_TextDisabled), counter.c_str());
-		ImGui::SetCursorScreenPos({x + counterWidth, p.y});
-		if (Tool("##next", "\xef\x81\x94", "Page Down", h) || (keys && ImGui::IsKeyPressed(ImGuiKey_PageDown, false)))
-			sub->SetActiveCategory(categories[(index + 1) % count]);
-	}
-
 	const char* CommandSection(std::string_view id)
 	{
 		if (id.starts_with("cayopericoheist")) return "Cayo Perico Heist";
@@ -317,93 +293,198 @@ namespace YimMenu::Compact
 		return "";
 	}
 
-	static void DrawResults(Navigation& nav)
+	bool DrawResults(bool favorites, const char* search)
 	{
-		const bool favorites = nav.view == View::Favorites;
-		const auto lower = [](std::string s) {
-			for (char& c : s)
-				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-			return s;
+		const auto lower = [](std::string text) {
+			for (char& c : text)
+				if (c >= 'A' && c <= 'Z')
+					c = static_cast<char>(c - 'A' + 'a');
+			return text;
 		};
-		const auto query = lower(nav.query);
-		auto matches = [&](const std::string& title) {
-			return lower(title).contains(query) || lower(TR(title)).contains(query);
+		const std::string_view input = search && !favorites ? search : "";
+		const auto first = input.find_first_not_of(' ');
+		const auto query = first == std::string_view::npos ? std::string{} : lower(std::string(input.substr(first)));
+		const bool chinese = Localization::IsChinese();
+		// Allow the section and feature names to be typed together, in any order.
+		const auto matches = [&](std::string_view keywords) {
+			std::string_view rest = query;
+			while (!rest.empty())
+			{
+				const auto end = rest.find(' ');
+				if (!keywords.contains(rest.substr(0, end)))
+					return false;
+				if (end == std::string_view::npos)
+					break;
+				rest.remove_prefix(end + 1);
+			}
+			return true;
 		};
+
+		struct Entry
+		{
+			joaat_t hash;
+			std::string name, title, keywords;
+			std::string_view section;
+			std::optional<std::string> label;
+		};
+		struct SearchCache
+		{
+			std::optional<std::uint64_t> revision;
+			bool chinese = false, favorites = false;
+			std::string query;
+			std::vector<std::string> saved;
+			std::vector<Entry> entries;
+			std::vector<std::size_t> matches;
+			std::unordered_map<joaat_t, Vector3CommandItem> pickers;
+		};
+		static SearchCache cache;
+		const bool changed = cache.favorites != favorites || cache.query != query;
+		if (changed || (!query.empty() && cache.chinese != chinese))
+		{
+			ImGui::SetScrollX(0.f);
+			ImGui::SetScrollY(0.f);
+		}
+
+		// Script pages can be attached at runtime. Always use their current
+		// shared pointers, and scope translated labels to their unique page.
 		bool any = false;
 		if (!favorites)
 		{
 			for (const auto& sub : UIManager::GetSubmenus())
 			{
+				if (!sub)
+					continue;
+				const auto prefix = std::format("{}  /  ", TR(sub->m_Name));
+				const auto sectionKey = query.empty() ? std::string{} : lower(sub->m_Name + "\n" + prefix);
+				const bool wholeSection = matches(sectionKey);
 				for (const auto& page : sub->m_Categories)
 				{
-					if (!matches(sub->m_Name) && !matches(page->m_Name))
+					if (!page || (!wholeSection && !matches(lower(sectionKey + page->m_Name + "\n" + TR(page->m_Name)))))
 						continue;
 					if (!any)
 						Section(TR("Jump to Page"));
 					any = true;
-					const auto label = std::format("{}  /  {}", TR(sub->m_Name), TR(page->m_Name));
-					if (Row(label.c_str()))
+					const auto label = prefix + TR(page->m_Name);
+					ImGui::PushID(page.get());
+					const bool jump = Row(label.c_str());
+					ImGui::PopID();
+					if (jump)
 					{
 						UIManager::SetActiveSubmenu(sub);
 						sub->SetActiveCategory(page);
-						nav.view = View::Menu;
-						return;
+						return true;
 					}
 				}
 			}
 			if (query.empty())
-				return;
+			{
+				cache.query.clear();
+				cache.favorites = false;
+				return false;
+			}
 		}
 
-		std::vector<Command*> results;
-		for (auto [hash, cmd] : Commands::GetCommands())
+		// Translate and sort once per language/registry change. Keep IDs and
+		// owned strings rather than command pointers in the search index.
+		const auto revision = Commands::Revision();
+		const bool rebuild = cache.revision != revision || cache.chinese != chinese;
+		if (rebuild)
 		{
-			if (!cmd || cmd->GetLabel().empty() || cmd->GetName().starts_with("$") || cmd->GetName().starts_with("ColorCommand.")
-			    || cmd->GetDescription().starts_with("Adjust "))
-				continue;
-			if (favorites ? Favorites::IsFavorite(hash) : (matches(cmd->GetLabel()) || matches(CommandSection(cmd->GetName())) || lower(cmd->GetName()).contains(query)))
-				results.push_back(cmd);
+			cache.revision = revision;
+			cache.chinese = chinese;
+			cache.entries.clear();
+			cache.pickers.clear();
+			for (const auto& [hash, cmd] : Commands::GetCommands())
+			{
+				if (!cmd || cmd->GetLabel().empty() || cmd->GetName().starts_with("$") || cmd->GetName().starts_with("ColorCommand.")
+				    || cmd->GetDescription().starts_with("Adjust "))
+					continue;
+				const auto& name = cmd->GetName();
+				const auto& label = cmd->GetLabel();
+				const auto section = CommandSection(name);
+				auto title = Localization::TrWithId(label);
+				if (auto suffix = title.find("##"); suffix != std::string::npos)
+					title.resize(suffix);
+				if (title.empty())
+					continue;
+				auto keywords = lower(std::format("{}\n{}\n{}\n{}\n{}", name, label, title, section, TR(section)));
+				cache.entries.push_back({hash, name, std::move(title), std::move(keywords), section, std::nullopt});
+			}
+			std::ranges::sort(cache.entries, [](const Entry& a, const Entry& b) {
+				return std::tie(a.section, a.title, a.name) < std::tie(b.section, b.title, b.name);
+			});
+			// Identical translated titles within the same group need a visible
+			// distinction as well as independent ImGui IDs.
+			for (std::size_t i = 1; i < cache.entries.size(); ++i)
+			{
+				auto& previous = cache.entries[i - 1];
+				auto& entry = cache.entries[i];
+				if (previous.section == entry.section && previous.title == entry.title)
+				{
+					previous.label = std::format("{} · {}", previous.title, previous.name);
+					entry.label = std::format("{} · {}", entry.title, entry.name);
+				}
+			}
 		}
-		std::ranges::sort(results, {}, &Command::GetName);
-		if (results.empty() && !any)
-			ImGui::TextWrapped("%s", favorites ? TR("Right-click any command to add a favorite.") : TR("No matches"));
-		std::string_view currentGroup;
-		for (auto* cmd : results)
+
+		// One snapshot replaces a lock per registered command on every frame.
+		auto saved = favorites ? Favorites::GetAll() : std::vector<std::string>{};
+		if (changed || rebuild || saved != cache.saved)
 		{
-			const char* group = CommandSection(cmd->GetName());
-			if (!*group)
-				group = favorites ? "Favorites" : "Commands";
+			cache.favorites = favorites;
+			cache.query = query;
+			cache.saved = std::move(saved);
+			cache.matches.clear();
+			const std::unordered_set<std::string_view> names(cache.saved.begin(), cache.saved.end());
+			for (std::size_t i = 0; i < cache.entries.size(); ++i)
+			{
+				const auto& entry = cache.entries[i];
+				if (favorites ? names.contains(entry.name) : matches(entry.keywords))
+					cache.matches.push_back(i);
+			}
+		}
+		if (cache.matches.empty() && !any)
+			ImGui::TextWrapped("%s", favorites ? TR("Right-click any command to add a favorite.") : TR("No matches"));
+
+		std::string_view currentGroup;
+		for (auto index : cache.matches)
+		{
+			if (Commands::Revision() != revision)
+				break;
+			const auto& entry = cache.entries[index];
+			const auto hash = entry.hash;
+			auto* cmd = Commands::GetCommand(hash);
+			if (!cmd || cmd->GetName() != entry.name)
+				continue;
+			const auto group = entry.section.empty() ? std::string_view(favorites ? "Favorites" : "Commands") : entry.section;
 			if (group != currentGroup)
 			{
 				Section(TR(group));
 				currentGroup = group;
 			}
-			auto hash = cmd->GetHash();
-			ImGui::PushID(cmd);
+
+			ImGui::PushID(static_cast<int>(hash));
 			if (dynamic_cast<BoolCommand*>(cmd))
-				BoolCommandItem(hash).Draw();
+				BoolCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<IntCommand*>(cmd))
-				IntCommandItem(hash).Draw();
+				IntCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<FloatCommand*>(cmd))
-				FloatCommandItem(hash).Draw();
+				FloatCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<ListCommand*>(cmd))
-				ListCommandItem(hash).Draw();
+				ListCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<StringCommand*>(cmd))
-				StringCommandItem(hash).Draw();
+				StringCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<PlayerCommand*>(cmd))
-				PlayerCommandItem(hash).Draw();
+				PlayerCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<ColorCommand*>(cmd))
-				ColorCommandItem(hash).Draw();
+				ColorCommandItem(hash, entry.label).Draw();
 			else if (dynamic_cast<Vector3Command*>(cmd))
-			{
-				// Keep the location picker state while browsing search results.
-				static std::unordered_map<joaat_t, Vector3CommandItem> pickers;
-				pickers.try_emplace(hash, hash).first->second.Draw();
-			}
+				cache.pickers.try_emplace(hash, hash, entry.label).first->second.Draw();
 			else
-				CommandItem(hash).Draw();
+				CommandItem(hash, entry.label).Draw();
 			ImGui::PopID();
 		}
+		return false;
 	}
 }
 
@@ -419,7 +500,7 @@ namespace YimMenu
 		UIManager::SetShowContentWindow(true);
 		static Navigation nav;
 		const auto& io = ImGui::GetIO();
-		const bool noPopup = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+		const bool noPopup = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && !g_HotkeySystem.IsRecording();
 		if (noPopup && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_K, false))
 		{
 			nav.view = View::Search;
@@ -454,8 +535,24 @@ namespace YimMenu
 			const auto pos = KeepMenuWindowVisible();
 			auto* dl = ImGui::GetWindowDrawList();
 			const float banner = std::round(std::min({size.y * .2f, size.x * .205f, em * 6.f}));
-			const float header = std::round(2.09f * em);
+			const auto current = UIManager::GetActiveSubmenu();
+			const bool iconsOnly = size.x < em * 23.f;
+			const float rail = std::round(em * (iconsOnly ? 2.85f : 7.4f));
 			const float footer = std::round(1.48f * em);
+			const float start = em * .6f;
+			const float side = ImGui::GetFrameHeight();
+			const float single = std::round(2.09f * em);
+			const float inset = (single - side) * .5f;
+			const float searchX = size.x - inset - 2 * side - .2f * em;
+			// Give the page names priority over a redundant section caption.
+			const bool title = !iconsOnly && current && (current->m_Categories.size() <= 4 || size.x >= 36 * em);
+			const float tabsX = title ? rail + .35f * em : start;
+			CategoryTabs tabs;
+			if (current && nav.view == View::Menu)
+				tabs.Layout(*current, searchX - tabsX - .25f * em, size.x - tabsX - start, single,
+				    std::min(size.y * .38f, size.y - banner - footer - 3 * em), ImGui::GetFont(), true);
+			const float header = std::max(single, tabs.Height());
+			const float firstRow = tabs.RowHeight() > 0 ? tabs.RowHeight() : single;
 			const float y = banner + header;
 			const float body = std::max(1.f, size.y - y - footer);
 			ImGui::SetCursorPos({0, 0});
@@ -464,8 +561,6 @@ namespace YimMenu
 			const bool drag = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
 			dl->AddLine(pos + ImVec2(0, y), pos + ImVec2(size.x, y), Color(ImGuiCol_Border));
 			const auto& subs = UIManager::GetSubmenus();
-			const bool iconsOnly = size.x < em * 23.f;
-			const float rail = std::round(em * (iconsOnly ? 2.85f : 7.4f));
 			constexpr auto childFlags = ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened;
 			ImGui::SetCursorPos({0, y + 1});
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {std::round(em * .32f), std::round(em * .45f)});
@@ -493,21 +588,17 @@ namespace YimMenu
 			ImGui::PopStyleColor();
 			ImGui::PopStyleVar();
 
-			auto current = UIManager::GetActiveSubmenu();
-			const float side = ImGui::GetFrameHeight();
-			const float inset = (header - side) * .5f;
-			const float searchX = size.x - inset - 2 * side - .2f * em;
-			ImGui::SetCursorPos({searchX, banner + inset});
+			const float toolY = banner + (firstRow - side) * .5f;
+			ImGui::SetCursorPos({searchX, toolY});
 			if (Tool("##search", "\xef\x80\x82", TR("Search features... (Ctrl+K)"), side, nav.view == View::Search))
 			{
 				nav.view = nav.view == View::Search ? View::Menu : View::Search;
 				nav.focus = nav.view == View::Search;
 			}
-			ImGui::SetCursorPos({size.x - side - inset, banner + inset});
+			ImGui::SetCursorPos({size.x - side - inset, toolY});
 			if (Tool("##star", "\xef\x80\x85", TR("Favorites"), side, nav.view == View::Favorites))
 				nav.view = nav.view == View::Favorites ? View::Menu : View::Favorites;
-			const float start = em * .6f;
-			ImGui::SetCursorPos({start, banner + inset});
+			ImGui::SetCursorPos({start, toolY});
 			if (nav.view == View::Search)
 			{
 				if (nav.focus)
@@ -525,17 +616,15 @@ namespace YimMenu
 			}
 			else if (current)
 			{
-				const float titleEnd = iconsOnly ? start : rail + .35f * em;
-				if (!iconsOnly)
+				if (title)
 				{
 					dl->PushClipRect(pos, pos + ImVec2(rail, y), true);
-					dl->AddText(pos + ImVec2(start, banner + (header - em) * .5f), Color(ImGuiCol_Text), TR(current->m_Name));
+					dl->AddText(pos + ImVec2(start, banner + (header - em) * .5f), Color(ImGuiCol_TextDisabled), TR(current->m_Name));
 					dl->PopClipRect();
+					const float margin = std::round(.42f * em);
+					dl->AddLine(pos + ImVec2(rail, banner + margin), pos + ImVec2(rail, y - margin), Color(ImGuiCol_Border));
 				}
-				ImGui::SetCursorPos({titleEnd, banner + inset});
-				ImGui::PushID(current.get());
-				DrawPages(current, searchX - titleEnd, side);
-				ImGui::PopID();
+				tabs.Draw(*current, pos + ImVec2(tabsX, banner), noPopup);
 			}
 
 			ImGui::SetCursorPos({rail + 1, y + 1});
@@ -557,7 +646,10 @@ namespace YimMenu
 				layout->SetInt(overflow, ImGui::GetScrollMaxX() > 1.f ? std::min(2, frames + 1) : 0);
 				Compact::active = true;
 				if (nav.view != View::Menu)
-					DrawResults(nav);
+				{
+					if (DrawResults(nav.view == View::Favorites, nav.query))
+						nav.view = View::Menu;
+				}
 				else if (current)
 					current->Draw();
 				Compact::active = false;

@@ -2,6 +2,8 @@
 #include "core/util/Joaat.hpp"
 #include "core/settings/IStateSerializer.hpp"
 
+#include <cstdint>
+
 namespace YimMenu
 {
 	class Command;
@@ -58,6 +60,9 @@ namespace YimMenu
 		{
 			return GetInstance().m_Commands;
 		};
+
+		// An add/remove pair can replace a command without changing the map size.
+		static std::uint64_t Revision();
 
 		static std::vector<LoopedCommand*> GetLoopedCommands()
 		{

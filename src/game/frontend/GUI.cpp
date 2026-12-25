@@ -1,5 +1,6 @@
 #include "core/frontend/manager/UIManager.hpp"
 #include "core/commands/BoolCommand.hpp"
+#include "core/commands/HotkeySystem.hpp"
 #include "GUI.hpp"
 #include "Menu.hpp"
 #include "ESP.hpp"
@@ -16,9 +17,9 @@
 
 namespace YimMenu
 {
-	static BoolCommand _CompactKeypad{"compactkeypad", "Keypad navigation", "Compact list only. Use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", true};
+	static BoolCommand _CompactKeypad{"compactkeypad", "Keypad navigation", "In the panel and compact layouts, use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", true};
 
-	// Translate keypad input only within the open compact menu. Release a
+	// Translate keypad input only in supported layouts. Release a
 	// forwarded key even when focus moved to a text field after the press.
 	static void HandleMenuKey(UINT msg, WPARAM key)
 	{
@@ -36,7 +37,8 @@ namespace YimMenu
 		if (keys[index] == ImGuiKey_None)
 			return;
 		if (msg == WM_KEYDOWN && !pressed[index] && !io.WantTextInput && GUI::IsOpen()
-		    && _CompactKeypad.GetState() && UIManager::GetActiveTheme() == UITheme::Compact)
+		    && _CompactKeypad.GetState() && !g_HotkeySystem.IsRecording()
+		    && (UIManager::GetActiveTheme() == UITheme::Compact || UIManager::GetActiveTheme() == UITheme::Panel))
 		{
 			io.AddKeyEvent(keys[index], true);
 			pressed[index] = true;
@@ -132,10 +134,14 @@ namespace YimMenu
 			if (m_IsOpen)
 			{
 				GetCursorPos(&CursorCoords);
+				HotkeySystem::SetBeingModifed(false);
 			}
 			else if (CursorCoords.x + CursorCoords.y)
 			{
-				SetCursorPos(CursorCoords.x, CursorCoords.y);
+				RECT client{};
+				auto local = CursorCoords;
+				if (GetClientRect(hwnd, &client) && ScreenToClient(hwnd, &local) && PtInRect(&client, local))
+					SetCursorPos(CursorCoords.x, CursorCoords.y);
 			}
 			if (!GUI::IsOnboarding())
 				Toggle();

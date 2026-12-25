@@ -31,7 +31,7 @@ namespace YimMenu
 				{"Dusk palette", "紧凑菜单专属配色"},
 				{"Use the dusk colors in the compact list. Turn this off to use your own theme colors.", "紧凑列表使用暮色配色。关闭后跟随自定义主题颜色。"},
 				{"Keypad navigation", "小键盘导航"},
-				{"Compact list only. Use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", "紧凑列表内用数字小键盘 8、2、4、6 移动，5 确认，0 返回，7、1 翻页。"},
+				{"In the panel and compact layouts, use 8/2/4/6 to move, 5 to select, 0 to go back and 7/1 to switch pages.", "双栏面板和紧凑列表可用数字小键盘 8、2、4、6 移动，5 确认，0 返回，7、1 翻页。"},
 				{"No matches", "没有匹配的功能或页面"},
 				{"Right-click any command to add a favorite.", "右键点击功能可添加到收藏夹。"},
 				{"Right-click for more", "右键更多"},
@@ -633,6 +633,7 @@ namespace YimMenu
 #include "zh/WeaponPresets.inc"
 #include "zh/VehicleProfiles.inc"
 #include "zh/PersonalExtras.inc"
+#include "zh/Panel.inc"
 			};
 			return kDict;
 		}

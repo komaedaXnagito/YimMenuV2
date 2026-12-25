@@ -1,7 +1,9 @@
 #include "Network.hpp"
 #include "core/backend/FiberPool.hpp"
 #include "core/frontend/manager/Localization.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/frontend/Notifications.hpp"
+#include "game/frontend/items/ActionForm.hpp"
 #include "game/frontend/items/Items.hpp"
 #include "game/frontend/submenus/Network/SavedPlayers.hpp"
 #include "game/frontend/submenus/Network/RandomEvents.hpp"
@@ -23,19 +25,24 @@ namespace YimMenu::Submenus
 		auto miscGroup = std::make_shared<Group>("Misc");
 		auto enhancements = std::make_shared<Group>("Enhancements");
 
-		auto joinSession = std::make_shared<Group>("", 1);
-		joinSession->AddItem(std::make_shared<ListCommandItem>("joinsessiontype"_J, "Session Type"));
-		joinSession->AddItem(std::make_shared<CommandItem>("joinsession"_J, "Join##session"));
-
-		joinGroup->AddItem(joinSession);
 		joinGroup->AddItem(std::make_shared<ImGuiItem>([] {
+			static ListCommandItem type("joinsessiontype"_J, "Session Type");
+			static CommandItem join("joinsession"_J, "Join Session##session");
 			static std::uint64_t rockstar_id{};
 			static char name_buf[24]{};
 
-			ImGui::SetNextItemWidth(150.0f);
-			ImGui::InputText(TR("Username"), name_buf, sizeof(name_buf));
-			ImGui::SameLine();
-			if (ImGui::Button(Localization::TrWithId("Join##username").c_str()))
+			const ActionForm form({TR("Session Type"), TR("Username"), TR("Rockstar Id")},
+			    TR("Join Session"), Compact::active && !Compact::wide);
+			form.Caption(TR("Session Type"));
+			type.DrawField(form.FieldWidth());
+			form.NextButton();
+			join.DrawButton(form.ButtonWidth());
+
+			form.Caption(TR("Username"));
+			ImGui::SetNextItemWidth(form.FieldWidth());
+			ImGui::InputText("##username", name_buf, sizeof(name_buf));
+			form.NextButton();
+			if (ImGui::Button(Localization::TrWithId("Join##username").c_str(), {form.ButtonWidth(), 0.f}))
 				FiberPool::Push([] {
 					auto rid = YimMenu::Network::ResolveRockstarId(name_buf);
 					if (rid)
@@ -48,10 +55,11 @@ namespace YimMenu::Submenus
 					}
 				});
 
-			ImGui::SetNextItemWidth(150.0f);
-			ImGui::InputScalar(TR("Rockstar Id"), ImGuiDataType_U64, &rockstar_id);
-			ImGui::SameLine();
-			if (ImGui::Button(Localization::TrWithId("Join##rid").c_str()))
+			form.Caption(TR("Rockstar Id"));
+			ImGui::SetNextItemWidth(form.FieldWidth());
+			ImGui::InputScalar("##rid", ImGuiDataType_U64, &rockstar_id);
+			form.NextButton();
+			if (ImGui::Button(Localization::TrWithId("Join##rid").c_str(), {form.ButtonWidth(), 0.f}))
 				FiberPool::Push([] {
 					YimMenu::Network::JoinRockstarId(rockstar_id);
 				});

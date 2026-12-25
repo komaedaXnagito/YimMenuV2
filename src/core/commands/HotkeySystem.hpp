@@ -1,5 +1,6 @@
 #pragma once
 #include "core/settings/IStateSerializer.hpp"
+#include <atomic>
 
 namespace YimMenu
 {
@@ -16,7 +17,7 @@ namespace YimMenu
 	    public IStateSerializer
 	{
 		std::chrono::system_clock::time_point m_LastHotkeyTriggerTime;
-		bool m_BeingModified = false;
+		std::atomic_bool m_BeingModified{false};
 
 	public:
 		HotkeySystem();
@@ -34,6 +35,7 @@ namespace YimMenu
 		virtual void LoadStateImpl(nlohmann::json& state) override;
 
 		static void SetBeingModifed(bool being_modified);
+		bool IsRecording() const { return m_BeingModified; }
 	};
 
 	inline HotkeySystem g_HotkeySystem;

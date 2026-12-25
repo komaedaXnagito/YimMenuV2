@@ -4,6 +4,7 @@
 #include "core/commands/IntCommand.hpp"
 #include "core/commands/LoopedCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
+#include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "game/backend/Self.hpp"
 #include "game/frontend/items/Items.hpp"
 #include "game/gta/Natives.hpp"
@@ -26,17 +27,17 @@ namespace YimMenu::DeviceESP
 		BoolCommand _Nearby{"espdevicenearby", "Include unmarked devices", "A question mark means the model matches but it could be scenery."};
 		IntCommand _Range{"espdevicerange", "Device range (m)", "Maximum distance to a device in metres.", 10, 150, 60};
 
-		const char* Label(Kind kind)
+		const char* LabelKey(Kind kind)
 		{
 			switch (kind)
 			{
-			case Kind::Keypad: return TR("Access keypad");
-			case Kind::Fingerprint: return TR("Fingerprint reader");
-			case Kind::Keycard: return TR("Access card");
-			case Kind::Panel: return TR("Control panel");
-			case Kind::Laptop: return TR("Laptop");
-			case Kind::Terminal: return TR("Workstation");
-			case Kind::Safe: return TR("Safe");
+			case Kind::Keypad: return "Access keypad";
+			case Kind::Fingerprint: return "Fingerprint reader";
+			case Kind::Keycard: return "Access card";
+			case Kind::Panel: return "Control panel";
+			case Kind::Laptop: return "Laptop";
+			case Kind::Terminal: return "Workstation";
+			case Kind::Safe: return "Safe";
 			}
 			return "";
 		}
@@ -105,13 +106,6 @@ namespace YimMenu::DeviceESP
 			const auto pos = ENTITY::GET_ENTITY_COORDS(id, false);
 			return Target{{pos.x, pos.y, pos.z}, model.kind, mission ? Source::Mission : Source::Nearby};
 		}
-
-		struct Marker
-		{
-			float x, y, distance, elevation;
-			Kind kind;
-			bool uncertain;
-		};
 
 		class Devices final : public LoopedCommand
 		{
@@ -207,7 +201,7 @@ namespace YimMenu::DeviceESP
 					if (!GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(device.pos.x, device.pos.y, device.pos.z, &x, &y)
 					    || !std::isfinite(x) || !std::isfinite(y) || x < 0 || x > 1 || y < 0 || y > 1)
 						continue;
-					m_Next.push_back({x, y, distance, device.pos.z - origin.z, device.kind, device.source == Source::Nearby});
+					m_Next.push_back({x, y, distance, device.pos.z - origin.z, LabelKey(device.kind), Tint(device.kind), device.source == Source::Nearby});
 					if (m_Next.size() >= 16)
 						break;
 				}
@@ -238,7 +232,9 @@ namespace YimMenu::DeviceESP
 		for (const auto id : {"espdeviceaccess"_J, "espdevicecomputers"_J, "espdevicesafes"_J, "espdevicenearby"_J})
 			group->AddItem(std::make_shared<ConditionalItem>("espdevices"_J, std::make_shared<BoolCommandItem>(id)));
 		group->AddItem(std::make_shared<ConditionalItem>("espdevices"_J, std::make_shared<IntCommandItem>("espdevicerange"_J)));
-		group->AddItem(std::make_shared<ConditionalItem>("espdevices"_J, std::make_shared<ImGuiItem>([] {
+		// The panel already has the same caveat in the switch tooltips. A
+		// full-width text row here would split the two marker cards on enable.
+		group->AddItem(std::make_shared<ConditionalItem>([] { return !Compact::wide && _Devices.GetState(); }, std::make_shared<ImGuiItem>([] {
 			ImGui::TextWrapped("%s", TR("Markers show device locations only. A ? means a possible prop."));
 		})));
 		return group;
@@ -246,9 +242,8 @@ namespace YimMenu::DeviceESP
 
 	void Draw()
 	{
-		if (!_Devices.GetState())
-			return;
-		const auto markers = _Devices.Markers();
+		auto markers = _Devices.GetState() ? _Devices.Markers() : std::vector<Marker>{};
+		AppendSearchMarkers(markers);
 		const auto* vp = ImGui::GetMainViewport();
 		const auto size = vp->Size;
 		if (markers.empty() || size.x < 180 || size.y < 100)
@@ -262,8 +257,8 @@ namespace YimMenu::DeviceESP
 		std::vector<Box> used;
 		for (const auto& m : markers)
 		{
-			const auto tint = Tint(m.kind);
-			const auto label = std::format("{}{}  {:.0f} m", Label(m.kind), m.uncertain ? " ?" : "", m.distance);
+			const auto tint = m.tint;
+			const auto label = std::format("{}{}  {:.0f} m", TR(m.label), m.uncertain ? " ?" : "", m.distance);
 			const auto text = ImGui::CalcTextSize(label.c_str());
 			const bool differentHeight = std::abs(m.elevation) > 3.f;
 			const float leading = (differentHeight ? 4.f : 2.f) * pad;

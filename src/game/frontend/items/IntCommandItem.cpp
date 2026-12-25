@@ -1,4 +1,5 @@
 #include "Items.hpp"
+#include "WideInputs.hpp"
 #include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "core/commands/Command.hpp"
 #include "core/commands/Commands.hpp"
@@ -24,9 +25,12 @@ namespace YimMenu
 			return;
 		}
 
-		int value = m_Command->GetState();
 		const std::string rawLabel = m_LabelOverride.has_value() ? m_LabelOverride.value() : m_Command->GetLabel();
 		const std::string displayLabel = Localization::TrWithId(rawLabel, m_Command->GetName());
+		if (Compact::active && Compact::wide)
+			return WideInputs::Number(*m_Command, displayLabel.c_str(), m_useSlider);
+
+		int value = m_Command->GetState();
 		const auto field = Compact::Field(displayLabel, std::max(160.0f, ImGui::GetFontSize() * 8.0f));
 		const char* label = field.c_str();
 		if (!m_Command->GetMinimum().has_value() || !m_Command->GetMaximum().has_value() || !m_useSlider)

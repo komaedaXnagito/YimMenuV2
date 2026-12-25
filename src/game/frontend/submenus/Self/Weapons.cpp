@@ -266,6 +266,7 @@ namespace YimMenu::Submenus
 		weapons->AddItem(weaponsAmmuNationGroup);
 		weapons->AddItem(weaponsAimbotGroup);
 		weapons->AddItem(hostileEspGroup);
+		weapons->AddItem(DeviceESP::BuildSearchGroup());
 		weapons->AddItem(DeviceESP::BuildGroup());
 		weapons->AddItem(RenderCustomWeaponsMenu());
 		return weapons;

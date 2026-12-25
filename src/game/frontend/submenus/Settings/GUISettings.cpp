@@ -7,8 +7,11 @@
 #include "core/commands/FloatCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
 #include "core/frontend/manager/styles/Themes.hpp"
+#include "core/renderer/Renderer.hpp"
 #include "game/frontend/Menu.hpp"
-#include <regex>
+
+#include <algorithm>
+#include <cctype>
 
 namespace YimMenu
 {
@@ -16,6 +19,9 @@ namespace YimMenu
 	static std::unordered_map<std::string, float> g_RoundingValues;
 	static std::unordered_map<std::string, std::unique_ptr<FloatCommand>> g_FloatCommands; // Global map for all FloatCommands
 	static bool g_ColorInit = false, g_RoundingInit = false;
+	static bool g_PendingThemeSave = false;
+	// Layout controls are created on demand. Keep saved values from unopened tabs.
+	static nlohmann::json g_ThemeValues = nlohmann::json::object();
 
 	static const std::string kSettingsFile = [] {
 		char* path = nullptr;
@@ -26,8 +32,17 @@ namespace YimMenu
 		return full;
 	}();
 
-	static std::string PrettyPrintLabel(const std::string& raw)
+	static const std::string& PrettyPrintLabel(const std::string& raw)
 	{
+		static std::unordered_map<std::string, std::string> labels;
+		static bool chinese = Localization::IsChinese();
+		if (chinese != Localization::IsChinese())
+		{
+			chinese = !chinese;
+			labels.clear();
+		}
+		if (auto found = labels.find(raw); found != labels.end())
+			return found->second;
 		std::string out = raw;
 		if (out.size() > 2 && out.compare(out.size() - 2, 2, "_X") == 0)
 			out.replace(out.size() - 2, 2, " Horizontal");
@@ -38,15 +53,11 @@ namespace YimMenu
 		spaced.reserve(out.size() + 10);
 		for (size_t i = 0; i < out.size(); ++i)
 		{
-			if (i > 0 && isupper(out[i]) && islower(out[i - 1]))
+			if (i > 0 && std::isupper(static_cast<unsigned char>(out[i])) && std::islower(static_cast<unsigned char>(out[i - 1])))
 				spaced += ' ';
-			spaced += out[i];
+			spaced += out[i] == '_' ? ' ' : out[i];
 		}
-
-		std::regex uscore_re("_");
-		spaced = std::regex_replace(spaced, uscore_re, " ");
-
-		return Localization::TrWithId(spaced, raw);
+		return labels.emplace(raw, Localization::TrWithId(spaced, raw)).first->second;
 	}
 
 	void SyncColorCommandsToStyle()
@@ -81,32 +92,29 @@ namespace YimMenu
 		if (!std::filesystem::exists(kSettingsFile))
 			return;
 		std::ifstream file(kSettingsFile);
-		nlohmann::json json;
-		file >> json;
+		auto& json = g_ThemeValues;
+		if (!file)
+			return;
+		auto loaded = nlohmann::json::parse(file, nullptr, false);
+		if (!loaded.is_object())
+			return;
+		json = std::move(loaded);
 
 		// Load colors
 		for (int i = 0; i < ImGuiCol_COUNT; ++i)
-			if (auto it = json.find(ImGui::GetStyleColorName(i)); it != json.end() && it->is_array())
+			if (auto it = json.find(ImGui::GetStyleColorName(i)); it != json.end() && it->is_array()
+			    && it->size() == 4 && std::all_of(it->begin(), it->end(), [](const auto& channel) { return channel.is_number(); }))
 				g_ColorCommands[i]->SetState(ImVec4((*it)[0], (*it)[1], (*it)[2], (*it)[3]));
 
 		// Load rounding values
 		for (const char* key : {"WindowRounding", "FrameRounding", "GrabRounding", "ScrollbarRounding", "ChildRounding", "PopupRounding", "TabRounding"})
-			if (auto it = json.find(key); it != json.end())
-				g_RoundingValues[key] = *it;
-
-		// Load all float command values (except colors and rounding, which are handled)
-		for (auto& [key, cmd] : g_FloatCommands)
-		{
 			if (auto it = json.find(key); it != json.end() && it->is_number())
-			{
-				cmd->SetState(it->get<float>());
-			}
-		}
+				g_RoundingValues[key] = *it;
 	}
 
 	static void SaveSettings()
 	{
-		nlohmann::json json;
+		auto& json = g_ThemeValues;
 
 		// Save colors
 		for (int i = 0; i < ImGuiCol_COUNT; ++i)
@@ -125,6 +133,7 @@ namespace YimMenu
 
 		std::filesystem::create_directories(std::filesystem::path(kSettingsFile).parent_path());
 		std::ofstream(kSettingsFile) << json.dump(4);
+		g_PendingThemeSave = false;
 	}
 
 	void ApplyThemeToImGui()
@@ -166,7 +175,7 @@ namespace YimMenu
 		InitializeColorCommands();
 		ApplyColorPresetToStyle(preset);
 		SyncStyleToCommands(!Compact::active);
-		if (Compact::active)
+		if (Compact::active && !Compact::wide)
 			if (auto* dusk = Commands::GetCommand<BoolCommand>("compactdusk"_J); dusk && dusk->GetState())
 				dusk->SetState(false);
 		SaveSettings();
@@ -212,48 +221,37 @@ namespace YimMenu
 		g_ColorInit = true;
 	}
 
-	static void DrawStyleVec2(const char* label, float& x, float& y, float min, float max)
+	static std::string StyleField(const std::string& name)
 	{
-		std::string nameX = std::string(label) + "_X";
-		std::string nameY = std::string(label) + "_Y";
+		const auto& label = PrettyPrintLabel(name);
+		if (!Compact::active)
+			return label;
+		const float width = std::max(ImGui::GetFontSize() * 10.f, ImGui::GetContentRegionAvail().x * .52f);
+		return Compact::Field(label, width);
+	}
 
-		// Use global float commands map
-		if (!g_FloatCommands.count(nameX))
-			g_FloatCommands[nameX] = std::make_unique<FloatCommand>(nameX.c_str(), nameX.c_str(), "Adjust " + nameX, min, max, x);
-		if (!g_FloatCommands.count(nameY))
-			g_FloatCommands[nameY] = std::make_unique<FloatCommand>(nameY.c_str(), nameY.c_str(), "Adjust " + nameY, min, max, y);
-
-		float newX = g_FloatCommands[nameX]->GetState();
-		float newY = g_FloatCommands[nameY]->GetState();
-
-		bool changed = false;
-		changed |= ImGui::SliderFloat(PrettyPrintLabel(nameX).c_str(), &newX, min, max, "%.1f");
-		changed |= ImGui::SliderFloat(PrettyPrintLabel(nameY).c_str(), &newY, min, max, "%.1f");
-
-		if (changed)
+	static void DrawStyleFloat(const std::string& name, float& v, float min, float max)
+	{
+		auto& cmd = g_FloatCommands[name];
+		if (!cmd)
 		{
-			g_FloatCommands[nameX]->SetState(newX);
-			g_FloatCommands[nameY]->SetState(newY);
-			x = newX;
-			y = newY;
-			SaveSettings();
+			if (auto it = g_ThemeValues.find(name); it != g_ThemeValues.end() && it->is_number())
+				v = std::clamp(it->get<float>(), min, max);
+			cmd = std::make_unique<FloatCommand>(name, name, "Adjust " + name, min, max, v);
+		}
+		float newVal = cmd->GetState();
+		if (ImGui::SliderFloat(StyleField(name).c_str(), &newVal, min, max, "%.1f"))
+		{
+			cmd->SetState(newVal);
+			v = newVal;
+			g_PendingThemeSave = true;
 		}
 	}
 
-	static void DrawStyleFloat(const char* label, float& v, float min, float max)
+	static void DrawStyleVec2(const std::string& label, float& x, float& y, float min, float max)
 	{
-		std::string name(label);
-
-		if (!g_FloatCommands.count(name))
-			g_FloatCommands[name] = std::make_unique<FloatCommand>(name.c_str(), name.c_str(), "Adjust " + name, min, max, v);
-
-		float newVal = g_FloatCommands[name]->GetState();
-		if (ImGui::SliderFloat(PrettyPrintLabel(name).c_str(), &newVal, min, max, "%.1f"))
-		{
-			g_FloatCommands[name]->SetState(newVal);
-			v = newVal;
-			SaveSettings();
-		}
+		DrawStyleFloat(label + "_X", x, min, max);
+		DrawStyleFloat(label + "_Y", y, min, max);
 	}
 
 	static void DrawColorsTab()
@@ -266,7 +264,7 @@ namespace YimMenu
 			auto& cmd = g_ColorCommands[i];
 			auto col = cmd->GetState();
 
-			if (ImGui::ColorEdit4(PrettyPrintLabel(ImGui::GetStyleColorName(i)).c_str(), (float*)&col))
+			if (ImGui::ColorEdit4(StyleField(ImGui::GetStyleColorName(i)).c_str(), &col.x))
 			{
 				cmd->SetState(col);
 				changed = true;
@@ -275,7 +273,7 @@ namespace YimMenu
 		if (changed)
 		{
 			SyncColorCommandsToStyle();
-			SaveSettings();
+			g_PendingThemeSave = true;
 		}
 	}
 
@@ -285,13 +283,13 @@ namespace YimMenu
 		ImGui::TextUnformatted(TR("Adjust Rounding:"));
 		ImGui::Separator();
 		for (auto& [k, v] : g_RoundingValues)
-			if (ImGui::SliderFloat(PrettyPrintLabel(k).c_str(), &v, 0.0f, 20.0f, "%.1f"))
+			if (ImGui::SliderFloat(StyleField(k).c_str(), &v, 0.0f, 20.0f, "%.1f"))
 				changed = true;
 
 		if (changed)
 		{
 			SyncRoundingToStyle();
-			SaveSettings();
+			g_PendingThemeSave = true;
 		}
 	}
 
@@ -367,6 +365,12 @@ namespace YimMenu
 	std::shared_ptr<Category> DrawGUISettingsMenu()
 	{
 		InitializeColorCommands();
+		// Keep live preview during drags, including popup color pickers. Run the
+		// deferred save outside the page so switching tabs or closing still flushes.
+		Renderer::AddRendererCallback([] {
+			if (g_PendingThemeSave && (!GUI::IsOpen() || (!ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))))
+				SaveSettings();
+		}, 0);
 		auto imGuiCustomStyle = std::make_shared<Category>("Customize");
 		imGuiCustomStyle->AddItem(std::make_unique<ImGuiItem>([] {
 			ImGui::Text("%s", TR("Theme Presets"));
@@ -407,7 +411,7 @@ namespace YimMenu
 			ImGui::Separator();
 			ImGui::Spacing();
 
-			if (ImGui::BeginTabBar("StyleTabs"))
+			if (ImGui::BeginTabBar("StyleTabs", ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_TabListPopupButton))
 			{
 				if (ImGui::BeginTabItem(Localization::TrWithId("Colors", "Colors").c_str()))
 				{

@@ -2,10 +2,12 @@
 #include "game/pointers/Pointers.hpp"
 #include "game/frontend/Menu.hpp"
 #include "core/commands/ListCommand.hpp"
+#include "core/settings/IStateSerializer.hpp"
 
 namespace YimMenu::Features
 {
 	static const std::vector<std::pair<int, const char*>> g_StyleOptions = {
+		{6, "Dual panel"},
 		{0, "Compact list"},
 		{1, "Modern"},
 		{2, "Modern (Vertical)"},
@@ -20,7 +22,27 @@ namespace YimMenu::Features
 		"UI Style",
 		"Choose the UI style",
 		g_StyleOptions,
-		0};
+		static_cast<int>(UITheme::Panel)};
+
+	// Install the new default once. Keep all six prior style numbers intact
+	// and respect any subsequent selection, including a return to the old UI.
+	class PanelLayout final : public IStateSerializer
+	{
+		bool m_Initialized = false;
+	public:
+		PanelLayout() : IStateSerializer("panel_layout") {}
+		void SaveStateImpl(nlohmann::json& state) override { state["initialized"] = m_Initialized; }
+		void LoadStateImpl(nlohmann::json& state) override { m_Initialized = state.contains("initialized") && state["initialized"] == true; }
+		void Initialize()
+		{
+			if (m_Initialized)
+				return;
+			_StyleSelector.SetState(static_cast<int>(UITheme::Panel));
+			m_Initialized = true;
+			MarkStateDirty();
+		}
+	};
+	static PanelLayout g_PanelLayout;
 }
 
 namespace YimMenu
@@ -49,16 +71,19 @@ namespace YimMenu
 	UITheme UIManager::GetActiveTheme()
 	{
 		int selectedIndex = Features::_StyleSelector.GetState();
-		if (selectedIndex < 0 || selectedIndex > static_cast<int>(UITheme::Classic))
-			return UITheme::Compact;
+		if (selectedIndex < 0 || selectedIndex > static_cast<int>(UITheme::Panel))
+			return UITheme::Panel;
 		return static_cast<UITheme>(selectedIndex);
 	}
 
 	void UIManager::DrawImpl()
 	{
-		// Render the selected theme based on the index, append when adding new themes
+		Features::g_PanelLayout.Initialize();
 		switch (GetActiveTheme())
 		{
+		case UITheme::Panel:
+			RenderPanelTheme();
+			break;
 		case UITheme::Compact:
 			RenderCompactTheme();
 			break;
@@ -78,7 +103,7 @@ namespace YimMenu
 			RenderSleekTheme();
 			break;
 		default:
-			RenderCompactTheme();
+			RenderPanelTheme();
 			break;
 		}
 	}

@@ -14,6 +14,7 @@ namespace YimMenu
 		Modular,
 		Sleek,
 		Classic,
+		Panel,
 	};
 
 	class UIManager

@@ -170,6 +170,20 @@ namespace YimMenu
 		static const ImWchar full_range[] = {0x0020, 0xFFFF, 0};
 		Menu::Font::g_AwesomeFont = IO.Fonts->AddFontFromMemoryTTF(const_cast<std::uint8_t*>(Fonts::IconFont), sizeof(Fonts::IconFont), Menu::Font::g_AwesomeFontSize, &FontCfg, full_range);
 
+		// The panel uses the same system typefaces as its standalone preview.
+		// Keep other layouts and overlay fonts unchanged.
+		const auto fontDir = std::filesystem::path(std::getenv("SYSTEMROOT")) / "Fonts";
+		auto panelFont = [&](const char* name, float size, ImFont* fallback) {
+			const auto path = fontDir / name;
+			if (std::filesystem::exists(path))
+				if (auto* font = IO.Fonts->AddFontFromFileTTF(path.string().c_str(), size))
+					return font;
+			return fallback;
+		};
+		Menu::Font::g_PanelFont = panelFont("msyh.ttc", 20.f, Menu::Font::g_DefaultFont);
+		Menu::Font::g_PanelBold = panelFont("msyhbd.ttc", 20.f, Menu::Font::g_PanelFont);
+		Menu::Font::g_PanelBrand = panelFont("segoeuib.ttf", 30.f, Menu::Font::g_PanelBold);
+
 		UIManager::SetOptionsFont(Menu::Font::g_OptionsFont);
 		Renderer::SetFontsUpdated();
 	}

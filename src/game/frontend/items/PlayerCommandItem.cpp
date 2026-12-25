@@ -40,7 +40,9 @@ namespace YimMenu
 			DrawCommandTooltip(*m_Command);
 		}
 
-		if (ImGui::BeginPopupContextItem())
+		if (Compact::wide && !ImGui::GetIO().KeyShift && ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+			Favorites::Toggle(m_Command->GetName());
+		else if (ImGui::BeginPopupContextItem())
 		{
 			const bool isFav = Favorites::IsFavorite(m_Command->GetHash());
 			if (ImGui::MenuItem(isFav ? TR("Remove from Favorites") : TR("Add to Favorites")))

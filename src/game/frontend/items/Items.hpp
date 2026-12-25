@@ -35,7 +35,9 @@ namespace YimMenu
 	{
 	public:
 		explicit CommandItem(joaat_t id, std::optional<std::string> label_override = std::nullopt);
+		Command* GetCommand() const { return m_Command; }
 		void Draw() override;
+		void DrawButton(float width);
 
 	private:
 		Command* m_Command;
@@ -57,6 +59,7 @@ namespace YimMenu
 	{
 	public:
 		explicit BoolCommandItem(joaat_t id, std::optional<std::string> label_override = std::nullopt);
+		BoolCommand* GetCommand() const { return m_Command; }
 		void Draw() override;
 
 	private:
@@ -106,6 +109,7 @@ namespace YimMenu
 	public:
 		explicit ListCommandItem(joaat_t id, std::optional<std::string> label_override = std::nullopt);
 		void Draw() override;
+		void DrawField(float width);
 
 	private:
 		ListCommand* m_Command;
@@ -119,6 +123,7 @@ namespace YimMenu
 		explicit ConditionalItem(std::function<bool()> condition_fn, std::shared_ptr<UIItem> to_draw, bool negate = false);
 		void Draw() override;
 		bool CanDraw() override;
+		UIItem* GetChild() const { return m_Item.get(); }
 
 	private:
 		BoolCommand* m_Condition;
@@ -157,6 +162,8 @@ namespace YimMenu
 		{
 			return m_Name;
 		}
+
+		const auto& GetItems() const { return m_Items; }
 
 	private:
 		std::string m_Name;

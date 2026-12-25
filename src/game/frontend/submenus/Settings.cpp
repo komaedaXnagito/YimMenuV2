@@ -4,6 +4,7 @@
 #include "core/commands/HotkeySystem.hpp"
 #include "core/commands/LoopedCommand.hpp"
 #include "core/frontend/manager/Localization.hpp"
+#include "core/frontend/manager/UIManager.hpp"
 #include "core/frontend/manager/styles/Compact/Compact.hpp"
 #include "game/backend/Self.hpp"
 #include "game/frontend/DeviceESP.hpp"
@@ -14,10 +15,125 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
+#include <tuple>
 
 namespace YimMenu::Submenus
 {
-	// TODO: refactor this
+	namespace
+	{
+		std::string Lowercase(std::string text)
+		{
+			for (char& c : text)
+				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			return text;
+		}
+
+		// Cache labels and IDs only. A command can disappear between visits.
+		struct HotkeyIndex
+		{
+			struct Entry
+			{
+				joaat_t hash;
+				std::string label, search;
+			};
+			struct Match
+			{
+				size_t index;
+				bool bound;
+			};
+			std::vector<Entry> entries;
+			std::vector<Match> matches;
+			std::uint64_t revision{};
+			size_t linkCount{};
+			bool chinese{}, dirty = true;
+			int lastFrame = -1;
+
+			void Refresh(const char* filter, bool boundOnly)
+			{
+				const auto& links = g_HotkeySystem.m_CommandHotkeys;
+				const auto currentRevision = Commands::Revision();
+				const int frame = ImGui::GetFrameCount();
+				// Bindings can also be edited in a command's context menu.
+				if (lastFrame + 1 != frame)
+					dirty = true;
+				lastFrame = frame;
+				if (currentRevision != revision || chinese != Localization::IsChinese() || linkCount != links.size())
+				{
+					revision = currentRevision;
+					chinese = Localization::IsChinese();
+					linkCount = links.size();
+					entries.clear();
+					entries.reserve(linkCount);
+					for (const auto& [hash, link] : links)
+					{
+						auto* cmd = Commands::GetCommand(hash);
+						if (!cmd || cmd->GetLabel().empty())
+							continue;
+						const auto& name = cmd->GetLabel();
+						const auto& id = cmd->GetName();
+						const char* group = Compact::CommandSection(id);
+						const auto display = *group ? std::format("{} / {}", TR(group), TR(name)) : std::string(TR(name));
+						entries.push_back({hash, display, Lowercase(name + ' ' + id + ' ' + group + ' ' + display)});
+					}
+					std::ranges::sort(entries, [](const Entry& a, const Entry& b) {
+						return std::tie(a.label, a.hash) < std::tie(b.label, b.hash);
+					});
+					dirty = true;
+				}
+				if (!dirty)
+					return;
+				dirty = false;
+				matches.clear();
+				const auto query = Lowercase(filter);
+				for (size_t i = 0; i < entries.size(); ++i)
+				{
+					if (!entries[i].search.contains(query))
+						continue;
+					const auto link = links.find(entries[i].hash);
+					if (link == links.end())
+						continue;
+					const bool bound = !link->second.m_Chain.empty();
+					if (bound || !boundOnly)
+						matches.push_back({i, bound});
+				}
+			}
+
+			void DrawRow(size_t i)
+			{
+				const auto& entry = entries[matches[i].index];
+				auto& links = g_HotkeySystem.m_CommandHotkeys;
+				if (auto link = links.find(entry.hash); link != links.end())
+				{
+					DrawHotkey(&link->second, entry.label);
+					if (matches[i].bound != !link->second.m_Chain.empty())
+						dirty = true;
+				}
+			}
+
+			void Draw()
+			{
+				// Bound combinations can wrap. Clip only the uniform rows in between.
+				for (size_t i = 0; i < matches.size();)
+				{
+					if (matches[i].bound)
+					{
+						DrawRow(i++);
+						continue;
+					}
+					const size_t start = i;
+					while (i < matches.size() && !matches[i].bound)
+						++i;
+					ImGuiListClipper clipper;
+					clipper.Begin(static_cast<int>(i - start));
+					while (clipper.Step())
+						for (int j = clipper.DisplayStart; j < clipper.DisplayEnd; ++j)
+							DrawRow(start + j);
+				}
+			}
+		};
+	}
+
 	static void Hotkeys()
 	{
 		ImGui::PushTextWrapPos(0.0f);
@@ -29,74 +145,47 @@ namespace YimMenu::Submenus
 
 		static char hotkeyFilter[64]{};
 		static bool boundOnly = false;
+		static HotkeyIndex index;
 		const float available = ImGui::GetContentRegionAvail().x;
-		const bool wrap = available < ImGui::GetFontSize() * 21.f;
-		ImGui::SetNextItemWidth(wrap ? -1.f : std::min(available * .5f, ImGui::GetFontSize() * 15.f));
-		ImGui::InputTextWithHint("##hotkey_filter", TR("Filter commands..."), hotkeyFilter, sizeof(hotkeyFilter));
+		const auto& style = ImGui::GetStyle();
+		const float controls = ImGui::CalcTextSize(TR("Bound only")).x + ImGui::GetFrameHeight() + style.ItemInnerSpacing.x
+		    + ImGui::CalcTextSize(TR("Clear")).x + 2.f * (style.FramePadding.x + style.ItemSpacing.x);
+		const bool wrap = available - controls < ImGui::GetFontSize() * 9.f;
+		ImGui::SetNextItemWidth(wrap ? -1.f : available - controls);
+		bool changed = ImGui::InputTextWithHint("##hotkey_filter", TR("Filter commands..."), hotkeyFilter, sizeof(hotkeyFilter));
 		if (!wrap)
 			ImGui::SameLine();
-		ImGui::Checkbox(TR("Bound only"), &boundOnly);
+		changed |= ImGui::Checkbox(TR("Bound only"), &boundOnly);
 		if (hotkeyFilter[0] != '\0')
 		{
-			ImGui::SameLine();
+			if (controls <= available)
+				ImGui::SameLine();
 			auto clearBtn = Localization::TrWithId("Clear", "hkfilter");
 			if (ImGui::Button(clearBtn.c_str()))
+			{
 				hotkeyFilter[0] = '\0';
+				changed = true;
+			}
 		}
 
 		ImGui::Spacing();
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		// Several heists share labels such as Setup and Player 1.
-		static std::map<std::pair<std::string, std::string>, CommandLink*> sortedCommands;
-		static bool commandsSorted = []() {
-			for (auto& [hash, command] : Commands::GetCommands())
-			{
-				if (auto it = g_HotkeySystem.m_CommandHotkeys.find(hash); it != g_HotkeySystem.m_CommandHotkeys.end())
-					sortedCommands.emplace(std::make_pair(command->GetLabel(), command->GetName()), &it->second);
-			}
-			return true;
-		}();
-
-		std::string lowerFilter = hotkeyFilter;
-		std::transform(lowerFilter.begin(), lowerFilter.end(), lowerFilter.begin(), [](unsigned char c) {
-			return static_cast<char>(std::tolower(c));
-		});
-
 		HotkeySystem::SetBeingModifed(false);
-
-		int shown = 0;
-		for (auto& [key, link] : sortedCommands)
+		index.dirty |= changed;
+		index.Refresh(hotkeyFilter, boundOnly);
+		if (changed)
+			ImGui::SetNextWindowScroll({-1.f, 0.f});
+		const float height = std::max(ImGui::GetContentRegionAvail().y, 4.f * ImGui::GetFrameHeightWithSpacing());
+		if (ImGui::BeginChild("##bindings", {0.f, height}, ImGuiChildFlags_NavFlattened))
 		{
-			const auto& [name, id] = key;
-			if (name.empty())
-				continue;
-			if (boundOnly && link->m_Chain.empty())
-				continue;
-			const char* group = Compact::CommandSection(id);
-			const auto displayName = *group ? std::format("{} / {}", TR(group), TR(name)) : std::string(TR(name));
-			if (!lowerFilter.empty())
-			{
-				std::string lowerEn = name + ' ' + id + ' ' + group;
-				std::transform(lowerEn.begin(), lowerEn.end(), lowerEn.begin(), [](unsigned char c) {
-					return static_cast<char>(std::tolower(c));
-				});
-				std::string lowerTr = displayName;
-				std::transform(lowerTr.begin(), lowerTr.end(), lowerTr.begin(), [](unsigned char c) {
-					return static_cast<char>(std::tolower(c));
-				});
-				if (lowerEn.find(lowerFilter) == std::string::npos && lowerTr.find(lowerFilter) == std::string::npos)
-					continue;
-			}
-			DrawHotkey(link, displayName);
-			++shown;
+			if (index.matches.empty())
+				ImGui::TextWrapped("%s", boundOnly ? TR("No bound hotkeys match the current filter.") : TR("No commands match the current filter."));
+			else
+				index.Draw();
 		}
-
-		if (shown == 0)
-		{
-			ImGui::TextDisabled("%s", boundOnly ? TR("No bound hotkeys match the current filter.") : TR("No commands match the current filter."));
-		}
+		ImGui::EndChild();
 	};
 
 	Settings::Settings() :
@@ -119,7 +208,12 @@ namespace YimMenu::Submenus
 		// UI Style & Language
 		uiStyle->AddItem(std::make_shared<ListCommandItem>("styleselector"_J));
 		uiStyle->AddItem(std::make_shared<ListCommandItem>("language"_J));
-		uiStyle->AddItem(std::make_shared<BoolCommandItem>("compactdusk"_J));
+		const auto panel = [] { return UIManager::GetActiveTheme() == UITheme::Panel; };
+		uiStyle->AddItem(std::make_shared<ConditionalItem>(panel, std::make_shared<BoolCommandItem>("paneldense"_J)));
+		uiStyle->AddItem(std::make_shared<ConditionalItem>(panel, std::make_shared<ListCommandItem>("panelaccent"_J)));
+		uiStyle->AddItem(std::make_shared<ConditionalItem>(panel, std::make_shared<BoolCommandItem>("panelmotion"_J)));
+		uiStyle->AddItem(std::make_shared<ConditionalItem>(panel, std::make_shared<BoolCommandItem>("paneltexture"_J)));
+		uiStyle->AddItem(std::make_shared<ConditionalItem>(panel, std::make_shared<BoolCommandItem>("compactdusk"_J), true));
 		uiStyle->AddItem(std::make_shared<BoolCommandItem>("compactkeypad"_J));
 
 		playerEsp->AddItem(std::make_shared<BoolCommandItem>("espdrawplayers"_J));
@@ -167,6 +261,7 @@ namespace YimMenu::Submenus
 		game->AddItem(playerEsp);
 		game->AddItem(pedEsp);
 		game->AddItem(objectEsp);
+		game->AddItem(DeviceESP::BuildSearchGroup());
 		game->AddItem(DeviceESP::BuildGroup());
 
 		gui->AddItem(uiStyle);
